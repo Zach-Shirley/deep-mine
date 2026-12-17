@@ -15,6 +15,6 @@ Play: https://zach-shirley.github.io/deep-mine/
 ## Files
 - `engine.js`: all game rules and balance (shared by the page and the simulator)
 - `main.js`: rendering, input, UI, saving (`localStorage` key `deep-mine:save`)
-- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`
+- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`; set `CATCH=0.7` to simulate mine events caught 70% of the time while active
 
 All rights reserved; source is public to read.

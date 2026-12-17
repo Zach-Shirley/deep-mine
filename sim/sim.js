@@ -8,6 +8,7 @@ const CHECK = +(process.argv[3] || 10); // seconds between decisions
 const TAPS_PER_SEC = +(process.argv[4] || 2); // hand digging while actively playing
 const ACTIVE_MIN = +(process.argv[5] || 1e9); // minutes of active tapping; after that, idle check-ins only
 const PRESTIGE_RATIO = +(process.env.PR || 0.6);
+const CATCH = +(process.env.CATCH || 0); // chance an engaged player catches each event (0 = events off)
 const QUIET = process.argv.includes('--quiet');
 
 function soft(s) {
@@ -72,6 +73,8 @@ function run() {
   let lastShafts = 0, lastBiome = -1;
   const achSeen = {};
   let t = 0;
+  let evWait = DM.EVENT_FIRST[0] + Math.random() * (DM.EVENT_FIRST[1] - DM.EVENT_FIRST[0]);
+  const evStats = { spawned: 0, vein: 0, lantern: 0, buyer: 0, cash: 0 };
   for (; t < total; t += dt) {
     const active = t < ACTIVE_MIN * 60;
     if (active) {
@@ -80,6 +83,20 @@ function run() {
       // kick manual stages while playing
       for (let i = 0; i < s.shafts.length; i++) DM.tapShaft(s, i);
       DM.tapLift(s); DM.tapWh(s);
+    }
+    // Mine events: only while the player is actively at the screen.
+    if (CATCH > 0 && active && s.shafts.length && s.runEarned >= 100) {
+      evWait -= dt;
+      if (evWait <= 0) {
+        evWait = DM.EVENT_GAP[0] + Math.random() * (DM.EVENT_GAP[1] - DM.EVENT_GAP[0]);
+        evStats.spawned++;
+        if (Math.random() < CATCH) {
+          const type = DM.rollEventType(s, Math.random());
+          const res = DM.catchEvent(s, { type, shaft: Math.floor(Math.random() * s.shafts.length) });
+          evStats[type]++;
+          if (res.cash) evStats.cash += res.cash;
+        }
+      }
     }
     DM.step(s, dt);
     if (t >= nextCheck) {
@@ -102,6 +119,7 @@ function run() {
     for (const a of DM.checkAch(s)) if (!achSeen[a.id]) { achSeen[a.id] = 1; mark(t, `ach: ${a.name}`); }
   }
   console.log('---');
+  if (CATCH) console.log(`events: ${evStats.spawned} spawned, caught vein ${evStats.vein} / lantern ${evStats.lantern} / buyer ${evStats.buyer}`);
   console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };

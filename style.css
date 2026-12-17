@@ -104,3 +104,5 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 
 .evNav { position: fixed; left: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 4; border: 2px solid #ffe066; border-radius: 14px;
   background: #3a2414; color: #ffe066; font-weight: 800; font-size: 13px; padding: 9px 12px; box-shadow: 0 3px 0 #0008; animation: bob .6s ease-in-out infinite alternate; max-width: calc(100vw - 90px); }
+
+.label .biomeTag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; border: 1px solid; background: #000b; font-size: 11px; font-weight: 800; opacity: 1; filter: brightness(1.35); }

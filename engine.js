@@ -154,6 +154,13 @@
     lantern: { name: 'Lucky Lantern', life: 12 },
     buyer: { name: 'Big Buyer', life: 15 },
   };
+  // Which event spawns, given a roll in [0,1). Shared by the page and the simulator.
+  function rollEventType(s, r) {
+    if (r < 0.28 && s.wh.foreman) return 'buyer';
+    if (r < 0.36 && s.shafts.some(x => x.foreman)) return 'lantern';
+    return 'vein';
+  }
+  const EVENT_FIRST = [50, 90], EVENT_GAP = [90, 210];
   function catchEvent(s, ev, rnd) {
     s.stats.events = (s.stats.events || 0) + 1;
     if (ev.type === 'vein') {
@@ -492,7 +499,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, fmt, fmtTime,
+    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DM = api;

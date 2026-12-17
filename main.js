@@ -274,7 +274,7 @@
       const r = rowEls[i], sh = s.shafts[i];
       const ore = DM.ORES[i];
       const B = DM.BIOMES[DM.biomeOf(i)];
-      r.lab.innerHTML = '<span class="ore" style="background:' + ore[1] + '"></span>' + (i + 1) + ' · ' + ore[0] + (i % 5 === 0 ? '<small style="color:' + B.accent + '">' + B.name + '</small>' : '');
+      r.lab.innerHTML = '<span class="ore" style="background:' + ore[1] + '"></span>' + (i + 1) + ' · ' + ore[0] + (i % 5 === 0 ? '<small class="biomeTag" style="color:' + B.accent + ';border-color:' + B.accent + '">' + B.name + '</small>' : '');
       r.rate.textContent = DM.fmt(DM.shaftRateS(s, i)) + '/s';
       upBtn(r.up, 'shaft', i, sh.level);
       fmBtn(r.fm, 'shaft', i, sh.foreman);
@@ -585,7 +585,7 @@
 
 
   // ---------- Mine events ----------
-  let ev = null, evEl = null, evWait = 50 + Math.random() * 40;
+  let ev = null, evEl = null, evWait = DM.EVENT_FIRST[0] + Math.random() * (DM.EVENT_FIRST[1] - DM.EVENT_FIRST[0]);
   function visibleShafts() {
     const st = view.scrollTop, out = [];
     // a shaft counts as on screen when its tunnel is clear of the top bar and the bottom chip
@@ -607,10 +607,9 @@
     let r = Math.random();
     // Looking at the surface with no shaft on screen: the buyer is the event you can see.
     if (surfaceOnScreen && !vis.length && s.wh.foreman) r = 0;
-    const anyAuto = s.shafts.some(x => x.foreman);
-    if (r < 0.28 && s.wh.foreman) ev = { type: 'buyer', t: DM.EVENTS.buyer.life };
-    else if (r < 0.43 && anyAuto) ev = { type: 'lantern', shaft: pickShaft(), t: DM.EVENTS.lantern.life };
-    else ev = { type: 'vein', shaft: pickShaft(), t: DM.EVENTS.vein.life };
+    const type = DM.rollEventType(s, r);
+    ev = { type, t: DM.EVENTS[type].life };
+    if (type !== 'buyer') ev.shaft = pickShaft();
     ev.x = 70 + Math.random() * Math.max(40, W - TUN_X - 200);
     placeEvent();
     tone(1320, 0.12, 'sine', 0.04); setTimeout(() => tone(1760, 0.14, 'sine', 0.04), 90);
@@ -649,7 +648,7 @@
     if (ev) { ev.t -= dt; if (ev.t <= 0) { ev = null; placeEvent(); } return; }
     if (!s.shafts.length || s.runEarned < 100) return;
     evWait -= dt;
-    if (evWait <= 0) { evWait = 90 + Math.random() * 120; spawnEvent(); }
+    if (evWait <= 0) { evWait = DM.EVENT_GAP[0] + Math.random() * (DM.EVENT_GAP[1] - DM.EVENT_GAP[0]); spawnEvent(); }
   }
   function drawEvent(st, surfaceLayer) {
     if (!ev || (ev.type === 'buyer') !== !!surfaceLayer) return;

@@ -252,7 +252,7 @@
     const lim = $('limit');
     if (s.shafts.length) {
       const b = DM.bottleneck(s);
-      lim.textContent = 'Limit: ' + (b === 'mine' ? 'Shafts' : b === 'lift' ? 'Elevator' : 'Warehouse');
+      lim.textContent = 'Limit: ' + (b === 'mine' ? 'Shafts' : b === 'lift' ? 'Elevator' : 'Warehouse') + ' ⓘ';
       lim.classList.add('on');
     } else lim.classList.remove('on');
     $('bBuy').textContent = buyMode === 'max' ? 'Max' : '×' + buyMode;
@@ -564,7 +564,7 @@
     if (!paused) {
       at += dt;
       let left = dt;
-      while (left > 0) { const h = Math.min(0.1, left); DM.step(s, h); left -= h; }
+      while (left > 0) { const h = Math.min(0.1, left); const f = DM.step(s, h); if (f && f.length) f.forEach(relicFound); left -= h; }
       for (let k = particles.length - 1; k >= 0; k--) {
         const p = particles[k]; p.life -= dt; p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.life <= 0) particles.splice(k, 1);
@@ -620,13 +620,29 @@
   });
   $('bShop').onclick = showShop;
 
+  function relicFound(g) {
+    sfx.big();
+    toast('💎 <b>Relic found: ' + g.relic.name + '</b>' + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '') + ' · +5% ore sales forever');
+    const sh = s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome);
+    if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
+    afterBuy();
+  }
+  function relicHtml() {
+    const kinds = Object.keys(s.relics).length;
+    let h = '<p class="p">💎 Relics: ' + kinds + ' of ' + DM.RELIC_LIST.length + ' found · ' + DM.relicTiers(s) + ' of ' + (DM.RELIC_LIST.length * DM.RELIC_MAX) + ' tiers · ore sells ×' + DM.relicMult(s).toFixed(2) + '. Shafts with a foreman turn them up now and then; repeat finds raise the tier. Relics stay when you sell the mine.</p><div class="ach">';
+    for (const r of DM.RELIC_LIST) {
+      const t = s.relics[r.id] || 0, B = DM.BIOMES[r.biome];
+      h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + B.name) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
+    }
+    return h + '</div>';
+  }
   function showAch() {
     modalKind = 'ach';
     const got = DM.ACH.filter(a => s.ach[a.id]).length;
-    let h = '<p class="p">' + got + ' of ' + DM.ACH.length + ' earned.</p><div class="ach">';
+    let h = relicHtml() + '<h2 style="margin-top:14px">Achievements</h2><p class="p">' + got + ' of ' + DM.ACH.length + ' earned.</p><div class="ach">';
     for (const a of DM.ACH) h += '<div class="' + (s.ach[a.id] ? 'got' : '') + '"><b>' + (s.ach[a.id] ? '🏆 ' : '') + a.name + '</b>' + a.desc + '</div>';
     h += '</div><p class="p" style="opacity:.7">Played ' + DM.fmtTime(s.stats.playTime) + ' · ' + s.stats.taps + ' hand digs · deepest shaft ' + s.stats.bestShafts + '</p>';
-    openModal('Achievements', h);
+    openModal('Collection', h);
   }
   $('bAch').onclick = showAch;
 
@@ -635,7 +651,7 @@
     const gain = DM.prestigeGain(s);
     const can = DM.canPrestige(s);
     const cur = DM.deedMult(s), next = 1 + DM.DEED_BONUS * (s.deeds + gain);
-    let h = '<p class="p">Sell this mine to a big company for <b>deeds</b>. Each deed adds <b>+10%</b> to all ore sales, forever. You start a fresh mine with a purse of ◆' + DM.fmt(400 * next) + '.</p>';
+    let h = '<p class="p">Sell this mine to a big company for <b>deeds</b>. Each deed adds <b>+10%</b> to all ore sales, forever. You start a fresh mine with a purse of ◆' + DM.fmt(400 * next) + '. Relics and achievements stay.</p>';
     h += '<p class="p">Deeds held: <b>' + s.deeds + '</b> (×' + cur.toFixed(1) + ')</p>';
     h += '<div class="big">+' + gain + ' deeds</div><p class="p">New bonus: ×' + next.toFixed(1) + '</p>';
     if (s.shafts.length < DM.PRESTIGE_MIN_SHAFT) h += '<p class="p warn">Buyers want at least ' + DM.PRESTIGE_MIN_SHAFT + ' shafts. You have ' + s.shafts.length + '.</p>';
@@ -661,6 +677,30 @@
   }
   $('bSell').onclick = showSell;
 
+  // Bottleneck explainer: tap the Limit chip.
+  function showLimit() {
+    modalKind = 'limit';
+    const m = DM.totalMineRate(s), l = DM.liftRateS(s), w = DM.whRateS(s), b = DM.bottleneck(s);
+    const row = (key, name, v, what) => '<div class="item"><div class="t"><b' + (b === key ? ' class="warn"' : '') + '>' + (b === key ? '⚠ ' : '') + name + '</b><span>' + what + ' ◆' + DM.fmt(v) + ' of ore per second</span></div><button data-go="' + key + '">Go</button></div>';
+    let h = '<p class="p">Ore moves in a chain: miners fill each shaft\'s crate, the elevator carries it up, the warehouse sells it. The whole mine only earns as fast as its <b>slowest stage</b>.</p>';
+    h += row('mine', 'Shafts (all together)', m, 'Dig') + row('lift', 'Elevator', l, 'Carries') + row('wh', 'Warehouse', w, 'Sells');
+    const tip = b === 'mine' ? 'Upgrade shafts or open a deeper one. Deeper ore is worth far more.' : b === 'lift' ? 'Upgrade the elevator. Ore is piling up in the shaft crates.' : 'Upgrade the warehouse. Ore is piling up on the surface.';
+    h += '<p class="p"><b>Do this:</b> ' + tip + '</p><p class="p" style="opacity:.75">Piles in the crates or on the surface are a sign of a slow stage further up the chain.</p>';
+    openModal('Bottleneck', h);
+  }
+  $('limit').onclick = showLimit;
+  $('mBody').addEventListener('click', e => {
+    const b = e.target.closest('button[data-go]'); if (!b) return;
+    closeModal();
+    let y = 0;
+    if (b.dataset.go === 'mine') {
+      let best = 0, bv = Infinity;
+      s.shafts.forEach((x, i) => { const c = DM.upgradeCost(s, 'shaft', i); if (c < bv) { bv = c; best = i; } });
+      y = s.shafts.length ? rowY(best) - 120 : digY() - 120;
+    }
+    view.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  });
+
   $('bBuy').onclick = () => { buyMode = buyMode === 1 ? 10 : buyMode === 10 ? 'max' : 1; refreshUI(true); };
   $('bMute').onclick = () => { s.settings.muted = !s.settings.muted; if (s.settings.muted && actx) actx.suspend(); save(); refreshUI(true); };
   function setPause(p) {
@@ -684,6 +724,7 @@
     if (info.earned <= 0) return;
     let h = '<p class="p">Your foremen kept the mine running for <b>' + DM.fmtTime(info.seconds) + '</b>' + (info.capped ? ' (the cap is ' + DM.offlineCapHours(s) + 'h)' : '') + '.</p>';
     h += '<div class="big">+◆ ' + DM.fmt(info.earned) + '</div>';
+    if (info.relics && info.relics.length) h += '<p class="p">💎 Your foremen also dug up: <b>' + info.relics.map(g => g.relic.name + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '')).join(', ') + '</b></p>';
     h += '<button id="okOff" class="cta">Collect</button>';
     openModal('Welcome back!', h);
     afterBuy();

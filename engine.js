@@ -98,6 +98,46 @@
   ];
   function shopCost(u) { return u.cost || BAL.SHOPF * shaftUnlockCost(u.at); }
 
+
+  // --- Relics: rare finds from automated shafts. Kept forever (survive selling the mine). ---
+  // Each biome holds 3 relics; repeat finds raise a relic's tier (max 5). Each tier: +5% ore sales.
+  const RELICS = [
+    ['Fossil Fern', 'Old Lantern', 'Pioneer Pick'],
+    ['Granite Geode', 'Silver Locket', 'Prospector Map'],
+    ['Singing Crystal', 'Prism Heart', 'Glow Moth'],
+    ['Ember Egg', 'Obsidian Mirror', 'Salamander Scale'],
+    ['Sun Idol', 'Glyph Tablet', 'Crown of the Deep'],
+    ['Core Compass', 'Star Seed', 'Heart of the World'],
+  ].map((names, b) => names.map((name, k) => ({ id: 'r' + b + k, name, biome: b })));
+  const RELIC_LIST = [].concat.apply([], RELICS);
+  const RELIC_MAX = 5, RELIC_BONUS = 0.05;
+  const RELIC_MEAN = 900; // base seconds between finds per biome; grows with that biome's collection
+  function relicTiers(s) { let t = 0; for (const k in s.relics) t += s.relics[k]; return t; }
+  function relicMult(s) { return 1 + RELIC_BONUS * relicTiers(s); }
+  function relicBiomes(s) {
+    const set = [];
+    for (let i = 0; i < s.shafts.length; i++) if (s.shafts[i].foreman) { const b = biomeOf(i); if (set.indexOf(b) < 0) set.push(b); }
+    return set;
+  }
+  function biomeTiers(s, b) { let t = 0; for (const r of RELICS[b]) t += s.relics[r.id] || 0; return t; }
+  function relicMean(s, b) { return RELIC_MEAN * (1 + biomeTiers(s, b)); }
+  function biomeRelicsLeft(s, b) { return RELICS[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
+  function grantRelic(s, b, rnd) {
+    const left = biomeRelicsLeft(s, b);
+    if (!left.length) return null;
+    const r = left[Math.floor((rnd || Math.random)() * left.length)];
+    s.relics[r.id] = (s.relics[r.id] || 0) + 1;
+    s.stats.relicFinds = (s.stats.relicFinds || 0) + 1;
+    return { relic: r, tier: s.relics[r.id] };
+  }
+  // Called from step: returns finds this tick.
+  function rollRelics(s, dt, rnd) {
+    const got = [];
+    rnd = rnd || Math.random;
+    for (const b of relicBiomes(s)) if (rnd() < dt / relicMean(s, b)) { const g = grantRelic(s, b, rnd); if (g) got.push(g); }
+    return got;
+  }
+
   // --- Prestige: sell the mine for deeds. Each deed: +10% everything, forever. ---
   const DEED_BONUS = 0.10;
   function deedsFor(totalEarned) { const x = Math.log10(Math.max(1, totalEarned)) - BAL.DEED_LOG0; return x <= 0 ? 0 : Math.floor(BAL.DEED_K * x * x); }
@@ -130,6 +170,11 @@
     { id: 'prestige1', name: 'Sold!', desc: 'Sell a mine', test: s => s.prestiges >= 1 },
     { id: 'prestige5', name: 'Serial Founder', desc: 'Sell 5 mines', test: s => s.prestiges >= 5 },
     { id: 'deeds100', name: 'Deed Hoarder', desc: 'Hold 100 deeds', test: s => s.deeds >= 100 },
+    { id: 'relic1', name: 'Finders Keepers', desc: 'Find a relic', test: s => relicTiers(s) >= 1 },
+    { id: 'relic9', name: 'Curator', desc: 'Own 9 different relics', test: s => Object.keys(s.relics).length >= 9 },
+    { id: 'relic18', name: 'Museum of the Deep', desc: 'Own all 18 relics', test: s => Object.keys(s.relics).length >= 18 },
+    { id: 'relicmax', name: 'Polished', desc: 'Raise a relic to tier 5', test: s => Object.keys(s.relics).some(k => s.relics[k] >= RELIC_MAX) },
+    { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
 
   function countForemen(s) {
@@ -157,7 +202,8 @@
       prestiges: 0,
       totalEarned: 0, // across all runs (for deeds)
       ach: {},
-      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0 },
+      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0 },
+      relics: {},
       lastSeen: now || 0,
       settings: { muted: false },
     };
@@ -193,7 +239,7 @@
   function shaftRateS(s, i) { return shaftRate(i, s.shafts[i].level) * shopMult(s, 'mine'); }
   function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift'); }
   function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh'); }
-  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s); }
+  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s); }
   function totalMineRate(s) { let t = 0; for (let i = 0; i < s.shafts.length; i++) t += shaftRateS(s, i); return t; }
 
   // Hand-dig value: grows with your mine so tapping stays relevant early.
@@ -316,7 +362,7 @@
 
   // --- Simulation step ---
   // Flow: shafts → their stash → elevator → surface pile → warehouse → cash.
-  function step(s, dt) {
+  function step(s, dt, rnd) {
     s.runTime += dt;
     s.stats.playTime += dt;
     const mineMult = shopMult(s, 'mine');
@@ -345,6 +391,7 @@
       earn(s, take * sellMult(s));
       if (!s.wh.foreman) s.wh.work = Math.max(0, s.wh.work - dt);
     }
+    return rollRelics(s, dt, rnd);
   }
 
   // Offline: automated income × elapsed (capped). Returns {earned, seconds}.
@@ -358,7 +405,13 @@
     const earned = inc * secs;
     if (earned > 0) { earn(s, earned); s.stats.offlineCollects++; }
     else if (away >= 300 && s.shafts.length) return { earned: 0, seconds: secs, away, capped: false, noAuto: true };
-    return { earned, seconds: secs, away, capped: away > cap };
+    // Relics found while away: expected count per biome, capped at 3 per biome per return.
+    const relics = [];
+    for (const b of relicBiomes(s)) {
+      const n = Math.min(3, Math.floor(secs / relicMean(s, b) + Math.random()));
+      for (let k = 0; k < n; k++) { const g = grantRelic(s, b); if (g) relics.push(g); }
+    }
+    return { earned, seconds: secs, away, capped: away > cap, relics };
   }
 
   function checkAch(s) {
@@ -399,7 +452,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, fmt, fmtTime,
+    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, fmt, fmtTime,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DM = api;

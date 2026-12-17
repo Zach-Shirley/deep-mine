@@ -28,7 +28,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .tb.lit { background: #7a3b1c; }
 .dot { position: absolute; right: 3px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a3a; display: none; }
 .dot.on { display: block; }
-.chip { font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 10px; background: #5a1f14; color: #ffb39a; white-space: nowrap; display: none; }
+.chip { cursor: pointer; border: 1px solid #a8442a; font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 10px; background: #5a1f14; color: #ffb39a; white-space: nowrap; display: none; }
 .chip.on { display: block; }
 @media (max-width: 420px) { .chip { position: absolute; left: 8px; top: calc(100% + 4px); } #cash { font-size: 21px; } .tb { width: 34px; height: 36px; font-size: 15px; } }
 

@@ -102,7 +102,7 @@ function run() {
     for (const a of DM.checkAch(s)) if (!achSeen[a.id]) { achSeen[a.id] = 1; mark(t, `ach: ${a.name}`); }
   }
   console.log('---');
-  console.log(`relics: ${Object.keys(s.relics).length}/18 kinds, ${DM.relicTiers(s)}/90 tiers, ×${DM.relicMult(s).toFixed(2)}`);
+  console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };
 }

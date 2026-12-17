@@ -11,6 +11,7 @@
     { id: 'magma', name: 'Magma Depths', rock: '#4a1f19', rock2: '#5c2a20', dark: '#220c09', accent: '#ff7a2a' },
     { id: 'ruins', name: 'Ancient Ruins', rock: '#5c5236', rock2: '#6e6343', dark: '#2b2617', accent: '#e8c45a' },
     { id: 'core', name: 'The Core', rock: '#1d2b3a', rock2: '#24384c', dark: '#0b1118', accent: '#5ff2e0' },
+    { id: 'starfall', name: 'Starfall Hollow', rock: '#241a3c', rock2: '#30244f', dark: '#0c0818', accent: '#e8dcff' },
   ];
 
   const ORES = [
@@ -20,6 +21,7 @@
     ['Obsidian', '#1a1020'], ['Sulfur', '#f1e24a'], ['Fire Opal', '#ff6a3d'], ['Ruby', '#e0115f'], ['Dragonstone', '#ff2d2d'],
     ['Relic Bronze', '#c58a3a'], ['Glyph Stone', '#8fd1c4'], ['Idol Gold', '#ffcc33'], ['Sunmetal', '#ffef7a'], ['Starglass', '#bfe8ff'],
     ['Mantle Iron', '#7a3d3d'], ['Heartcrystal', '#ff5fa8'], ['Voidstone', '#4b2a7a'], ['Aether', '#9ffcff'], ['Core Shard', '#5ff2e0'],
+    ['Meteoric Iron', '#8c8fa8'], ['Stardust', '#fff3b0'], ['Nebulite', '#c77dff'], ['Comet Ice', '#bff6ff'], ['Starheart', '#ffffff'],
   ];
 
   const NSHAFTS = ORES.length; // 30
@@ -95,6 +97,10 @@
     { id: 'teleport', name: 'Ore Teleporter', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 25 },
     { id: 'coretap', name: 'Core Tap', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 27 },
     { id: 'market', name: 'Deep Market', desc: 'Ore sells for ×2', kind: 'sell', mult: 2, at: 29 },
+    { id: 'starforge', name: 'Star Forge', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 31 },
+    { id: 'skylift', name: 'Sky Hook', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 32 },
+    { id: 'comet', name: 'Comet Freight', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 33 },
+    { id: 'meteor', name: 'Meteor Auction', desc: 'Ore sells for ×2', kind: 'sell', mult: 2, at: 34 },
   ];
   function shopCost(u) { return u.cost || BAL.SHOPF * shaftUnlockCost(u.at); }
 
@@ -108,6 +114,7 @@
     ['Ember Egg', 'Obsidian Mirror', 'Salamander Scale'],
     ['Sun Idol', 'Glyph Tablet', 'Crown of the Deep'],
     ['Core Compass', 'Star Seed', 'Heart of the World'],
+    ['Fallen Star', 'Comet Tail', 'Brass Orrery'],
   ].map((names, b) => names.map((name, k) => ({ id: 'r' + b + k, name, biome: b })));
   const RELIC_LIST = [].concat.apply([], RELICS);
   const RELIC_MAX = 5, RELIC_BONUS = 0.05;
@@ -181,7 +188,9 @@
     { id: 'magma', name: 'Hot Work', desc: 'Reach the Magma Depths', test: s => s.shafts.length >= 16 },
     { id: 'ruins', name: 'Who Built This?', desc: 'Reach the Ancient Ruins', test: s => s.shafts.length >= 21 },
     { id: 'core', name: 'Journey to the Middle', desc: 'Reach the Core', test: s => s.shafts.length >= 26 },
-    { id: 'bottom', name: 'Rock Bottom', desc: 'Open all 30 shafts', test: s => s.shafts.length >= 30 },
+    { id: 'bottom', name: 'Rock Bottom', desc: 'Open 30 shafts', test: s => s.shafts.length >= 30 },
+    { id: 'starfall', name: 'Under the Bottom', desc: 'Reach Starfall Hollow', test: s => s.shafts.length >= 31 },
+    { id: 'deepest', name: 'Deepest Mine Alive', desc: 'Open all 35 shafts', test: s => s.shafts.length >= 35 },
     { id: 'k', name: 'Pocket Change', desc: 'Earn 1K in one mine', test: s => s.runEarned >= 1e3 },
     { id: 'm', name: 'Millionaire', desc: 'Earn 1M in one mine', test: s => s.runEarned >= 1e6 },
     { id: 'b', name: 'Ore Baron', desc: 'Earn 1B in one mine', test: s => s.runEarned >= 1e9 },
@@ -198,7 +207,8 @@
     { id: 'deeds100', name: 'Deed Hoarder', desc: 'Hold 100 deeds', test: s => s.deeds >= 100 },
     { id: 'relic1', name: 'Finders Keepers', desc: 'Find a relic', test: s => relicTiers(s) >= 1 },
     { id: 'relic9', name: 'Curator', desc: 'Own 9 different relics', test: s => Object.keys(s.relics).length >= 9 },
-    { id: 'relic18', name: 'Museum of the Deep', desc: 'Own all 18 relics', test: s => Object.keys(s.relics).length >= 18 },
+    { id: 'relic18', name: 'Museum of the Deep', desc: 'Own 18 different relics', test: s => Object.keys(s.relics).length >= 18 },
+    { id: 'relic21', name: 'Every Last One', desc: 'Own all 21 relics', test: s => Object.keys(s.relics).length >= 21 },
     { id: 'relicmax', name: 'Polished', desc: 'Raise a relic to tier 5', test: s => Object.keys(s.relics).some(k => s.relics[k] >= RELIC_MAX) },
     { id: 'events10', name: 'Opportunist', desc: 'Catch 10 mine events', test: s => (s.stats.events || 0) >= 10 },
     { id: 'events50', name: 'Eagle Eye', desc: 'Catch 50 mine events', test: s => (s.stats.events || 0) >= 50 },

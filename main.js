@@ -357,6 +357,7 @@
     // money sign
     rect(wx + 40, wy - 22, 48, 20, '#2b1a0e'); ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.fillText('◆ORE◆', wx + 64, wy - 7);
     // transporter walking between pile and warehouse
+    drawEvent(-sy, true);
     const workers = Math.min(4, 1 + Math.floor(s.wh.level / 25));
     for (let k = 0; k < workers; k++) {
       const per = 6, t = ((at + k * per / workers) % per) / per;
@@ -422,7 +423,8 @@
     for (let x = x0; x < x1; x += 16) rect(x + ((i * 7 + x) % 5), ty + 8 + ((x * 3) % 20), 6, 4, shade(B.dark, 18));
     // supports / pillars
     for (let x = x0 + 50; x < x1 - 30; x += 74) {
-      if (b === 4) { rect(x, ty, 12, fy - ty, '#a89a6a'); rect(x - 3, ty, 18, 6, '#c8b880'); rect(x + 3, ty + 20, 6, 6, '#5ff2e033'); }
+      if (b === 6) { rect(x, ty, 6, fy - ty, '#cfc4ff'); rect(x - 3, ty, 12, 4, '#efe8ff'); ctx.globalAlpha = 0.25; rect(x - 4, ty, 14, fy - ty, '#c77dff'); ctx.globalAlpha = 1; }
+      else if (b === 4) { rect(x, ty, 12, fy - ty, '#a89a6a'); rect(x - 3, ty, 18, 6, '#c8b880'); rect(x + 3, ty + 20, 6, 6, '#5ff2e033'); }
       else if (b >= 3) { rect(x, ty, 8, fy - ty, '#3a3a40'); rect(x - 2, ty, 12, 5, '#55555c'); }
       else { rect(x, ty, 6, fy - ty, '#7a4a22'); rect(x - 4, ty, 14 + 10, 5, '#5a3416'); }
       // lamp
@@ -434,6 +436,18 @@
     if (b === 0 && i < 2) for (let x = x0 + 20; x < x1; x += 40) rect(x, ty, 2, 8 + (x % 9), '#4a3018');
     if (b === 2) for (let x = x0 + 30; x < x1 - 20; x += 46) { const c = DM.ORES[10 + (x % 5)][1]; ctx.globalAlpha = 0.85 + Math.sin(at * 2 + x) * 0.15; rect(x, ty, 6, 10, c); rect(x + 6, ty, 4, 6, c); rect(x - 4, ty, 4, 5, c); ctx.globalAlpha = 1; }
     if (b === 3) { for (let x = x0 + 10; x < x1; x += 60) { const g = 0.6 + Math.sin(at * 3 + x) * 0.4; ctx.globalAlpha = g; rect(x, sy + ROW - 8, 30, 4, '#ff7a2a'); rect(x + 8, sy + 4, 4, 14, '#ff5a1a'); ctx.globalAlpha = 1; } }
+    if (b === 6) {
+      // Starfall Hollow: a night sky inside the rock, twinkling stars, drifting meteor shards
+      for (let k = 0; k < 14; k++) {
+        const sx = x0 + 10 + hash(k, i * 7) * (x1 - x0 - 40), syy = ty + 4 + hash(i, k * 3) * (fy - ty - 30);
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(at * (1 + hash(k, i)) + k));
+        rect(sx, syy, k % 4 ? 2 : 4, k % 4 ? 2 : 4, k % 3 ? '#e8dcff' : '#fff3b0');
+      }
+      ctx.globalAlpha = 1;
+      const mx = x0 + ((at * 40 + i * 97) % (x1 - x0 + 80)) - 40;
+      rect(mx, ty + 10 + (i % 3) * 6, 6, 2, '#fff3b0'); rect(mx - 10, ty + 10 + (i % 3) * 6, 10, 2, '#c77dff88');
+      for (let k = 0; k < 3; k++) { const fx = x0 + 60 + k * 130 + Math.sin(at + k) * 6; if (fx < x1 - 40) rect(fx, sy + 6 + Math.cos(at * 0.8 + k) * 3, 12, 8, '#30244f'); }
+    }
     if (b === 5) for (let x = 0; x < W; x += 34) { ctx.globalAlpha = 0.4 + Math.sin(at * 2.5 + x * 0.1 + i) * 0.3; rect(x, sy + 4 + (x % 3) * 4, 18, 2, '#5ff2e0'); ctx.globalAlpha = 1; }
     if (b === 4) for (let x = x0 + 30; x < x1 - 20; x += 74) { rect(x + 18, ty + 14, 8, 8, '#e8c45a55'); rect(x + 30, ty + 26, 6, 6, '#e8c45a44'); }
     // rock face with ore chunks
@@ -574,15 +588,25 @@
   let ev = null, evEl = null, evWait = 50 + Math.random() * 40;
   function visibleShafts() {
     const st = view.scrollTop, out = [];
-    for (let i = 0; i < s.shafts.length; i++) { const y = rowY(i) - st; if (y > 40 && y + ROW < H - 20) out.push(i); }
+    // a shaft counts as on screen when its tunnel is clear of the top bar and the bottom chip
+    for (let i = 0; i < s.shafts.length; i++) { const y = rowY(i) - st; if (y + TUN_TOP > 64 && y + TUN_FLOOR < H - 70) out.push(i); }
     return out;
+  }
+  function nearestShaft() {
+    const mid = view.scrollTop + H / 2;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < s.shafts.length; i++) { const d = Math.abs(rowY(i) + ROW / 2 - mid); if (d < bd) { bd = d; best = i; } }
+    return best;
   }
   function spawnEvent() {
     const n = s.shafts.length;
     if (!n) return;
     const vis = visibleShafts();
-    const pickShaft = () => (vis.length ? vis[Math.floor(Math.random() * vis.length)] : Math.floor(Math.random() * n));
-    const r = Math.random();
+    const pickShaft = () => (vis.length ? vis[Math.floor(Math.random() * vis.length)] : nearestShaft());
+    const surfaceOnScreen = view.scrollTop < GROUND - 60;
+    let r = Math.random();
+    // Looking at the surface with no shaft on screen: the buyer is the event you can see.
+    if (surfaceOnScreen && !vis.length && s.wh.foreman) r = 0;
     const anyAuto = s.shafts.some(x => x.foreman);
     if (r < 0.28 && s.wh.foreman) ev = { type: 'buyer', t: DM.EVENTS.buyer.life };
     else if (r < 0.43 && anyAuto) ev = { type: 'lantern', shaft: pickShaft(), t: DM.EVENTS.lantern.life };
@@ -627,8 +651,8 @@
     evWait -= dt;
     if (evWait <= 0) { evWait = 90 + Math.random() * 120; spawnEvent(); }
   }
-  function drawEvent(st) {
-    if (!ev) return;
+  function drawEvent(st, surfaceLayer) {
+    if (!ev || (ev.type === 'buyer') !== !!surfaceLayer) return;
     const p = evWorld(), x = p.x, y = p.y - st;
     if (y > H || y + p.h < 0) return;
     const fade = ev.t < 3 ? (Math.sin(at * 20) > 0 ? 1 : 0.35) : 1;
@@ -642,8 +666,8 @@
       ctx.globalAlpha = fade * 0.25; rect(x - 4, y + 2 + b, 64, 52, '#ffd27a'); ctx.globalAlpha = fade;
       rect(x + 24, y + 6 + b, 8, 4, '#3a2a1a'); rect(x + 18, y + 10 + b, 20, 26, '#7a5a2a'); rect(x + 21, y + 13 + b, 14, 20, '#ffe066'); rect(x + 18, y + 36 + b, 20, 4, '#3a2a1a');
     } else {
-      // buyer wagon
-      const by = y + p.h;
+      // buyer wagon: parked a little back from the path so the cart workers pass in front of it
+      const by = y + p.h - 6;
       rect(x + 18, by - 30, 50, 20, '#8a5a2a'); rect(x + 18, by - 34, 50, 4, '#5a3416');
       rect(x + 22, by - 10, 10, 10, '#222'); rect(x + 54, by - 10, 10, 10, '#222');
       rect(x + 2, by - 26, 16, 14, '#b07a4a'); rect(x - 4, by - 32, 10, 10, '#b07a4a'); rect(x + 4, by - 12, 4, 12, '#6a4a2a'); rect(x + 12, by - 12, 4, 12, '#6a4a2a');

@@ -9,6 +9,8 @@ const TAPS_PER_SEC = +(process.argv[4] || 2); // hand digging while actively pla
 const ACTIVE_MIN = +(process.argv[5] || 1e9); // minutes of active tapping; after that, idle check-ins only
 const PRESTIGE_RATIO = +(process.env.PR || 0.6);
 const CATCH = +(process.env.CATCH || 0); // chance an engaged player catches each event (0 = events off)
+const CONTRACTS = +(process.env.CT || 0); // 1 = take every contract offered while active
+if (process.env.CTPAY) for (const k in DM.CONTRACT_KINDS) DM.CONTRACT_KINDS[k].pay *= +process.env.CTPAY; // scale contract rewards for testing
 const QUIET = process.argv.includes('--quiet');
 
 function soft(s) {
@@ -32,8 +34,20 @@ function candidates(s) {
   return c;
 }
 
+// An engaged player works toward the accepted contract first, when it's affordable.
+function chaseContract(s) {
+  const c = s.contract; if (!c || !c.accepted) return;
+  if (process.env.CTCHASE && !process.env.CTCHASE.split(',').includes(c.kind)) return;
+  const [cur, tgt] = DM.contractProgress(s, c);
+  if (cur >= tgt) return;
+  if (c.kind === 'level' || c.kind === 'stage') {
+    const what = c.kind === 'level' ? 'shaft' : c.i, i = c.kind === 'level' ? c.i : 0;
+    if (DM.multiCost(s, what, i, tgt - cur) <= s.cash) DM.upgrade(s, what, i, tgt - cur);
+  } else if (c.kind === 'open' && s.cash >= DM.shaftUnlockCost(s.shafts.length)) DM.openShaft(s);
+}
 function decide(s) {
   let bought = 0;
+  chaseContract(s);
   for (let guard = 0; guard < 2000; guard++) {
     if (s.shafts.length && !s.shafts[0].foreman && s.cash >= DM.foremanCost(s, 'shaft', 0)) { DM.hireForeman(s, 'shaft', 0); bought++; continue; }
     if (!s.lift.foreman && s.shafts.length && s.cash >= DM.LIFT_FOREMAN) { DM.hireForeman(s, 'lift'); bought++; continue; }
@@ -74,6 +88,7 @@ function run() {
   const achSeen = {};
   let t = 0;
   let evWait = DM.EVENT_FIRST[0] + Math.random() * (DM.EVENT_FIRST[1] - DM.EVENT_FIRST[0]);
+  const ctStats = { offered: 0, done: 0, failed: 0, cash: 0 };
   const evStats = { spawned: 0, vein: 0, lantern: 0, buyer: 0, cash: 0 };
   for (; t < total; t += dt) {
     const active = t < ACTIVE_MIN * 60;
@@ -98,6 +113,13 @@ function run() {
         }
       }
     }
+    if (CONTRACTS && active) {
+      const r = DM.tickContract(s, dt);
+      if (r && r.offer) { DM.acceptContract(s); ctStats.offered++; ctStats[r.offer.kind] = (ctStats[r.offer.kind] || 0) + 1; }
+      if (r && r.done) { ctStats.done++; ctStats.cash += r.reward; }
+      if (r && r.failed) ctStats.failed++;
+      if (s.contract && s.contract.accepted) chaseContract(s);
+    }
     DM.step(s, dt);
     if (t >= nextCheck) {
       nextCheck = t + (active ? CHECK : Math.max(CHECK, 300));
@@ -120,6 +142,7 @@ function run() {
   }
   console.log('---');
   if (CATCH) console.log(`events: ${evStats.spawned} spawned, caught vein ${evStats.vein} / lantern ${evStats.lantern} / buyer ${evStats.buyer}`);
+  if (CONTRACTS) console.log(`contracts: ${ctStats.offered} taken (level ${ctStats.level || 0}, stage ${ctStats.stage || 0}, earn ${ctStats.earn || 0}, dig ${ctStats.dig || 0}, open ${ctStats.open || 0}), done ${ctStats.done}, failed ${ctStats.failed}`);
   console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };

@@ -7,6 +7,7 @@ An idle mining game in the browser. Tap the rock to dig, open shafts that go eve
 - 21 relics (3 per biome, 5 tiers each) found by automated shafts; they survive selling the mine
 - 35 achievements, level milestones, prestige ("Sell the Mine")
 - Mine events during play: Ore Vein (cash burst), Lucky Lantern (a relic), Big Buyer (ore sells ×3 for 30 s)
+- Contracts during play: timed rush orders (raise a shaft, the elevator or the warehouse, earn a sum, dig by hand) that pay a bonus
 - Tap the "Limit" chip to see which stage is the bottleneck and jump to it
 - Works on phones (375×812 touch) and desktop. Keys: P pause, M mute.
 
@@ -15,6 +16,6 @@ Play: https://zach-shirley.github.io/deep-mine/
 ## Files
 - `engine.js`: all game rules and balance (shared by the page and the simulator)
 - `main.js`: rendering, input, UI, saving (`localStorage` key `deep-mine:save`)
-- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`; set `CATCH=0.7` to simulate mine events caught 70% of the time while active
+- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`; set `CATCH=0.7` to simulate mine events caught 70% of the time while active, and `CT=1` to take every contract offered
 
 All rights reserved; source is public to read.

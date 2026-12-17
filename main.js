@@ -738,6 +738,7 @@
 
   // ---------- Loop ----------
   let last = performance.now(), saveT = 0;
+  let lastCt = 0;
   function frame(now) {
     let dt = (now - last) / 1000; last = now;
     if (dt > 1) dt = 1; // long gaps are handled by visibility/offline logic
@@ -763,6 +764,7 @@
       }
       for (let k = floaters.length - 1; k >= 0; k--) { const f = floaters[k]; f.life -= dt; f.y -= (f.big ? 26 : 38) * dt; if (f.life <= 0) floaters.splice(k, 1); }
       tickEvent(dt);
+      const cr = DM.tickContract(s, dt); if (cr) onContract(cr);
       saveT += dt;
       if (saveT > 5) { saveT = 0; save(); for (const a of DM.checkAch(s)) { toast('🏆 <b>' + a.name + '</b> — ' + a.desc); sfx.big(); } }
     }
@@ -773,6 +775,7 @@
     if (OX > 0) ctx.restore();
     perf.push(performance.now() - t0); if (perf.length > 240) perf.shift();
     updateJump();
+    if (now - lastCt > 250) { lastCt = now; contractUI(); }
     requestAnimationFrame(frame);
   }
 
@@ -872,6 +875,55 @@
   }
   $('bSell').onclick = showSell;
 
+  // ---------- Contracts ----------
+  const mmss = x => { x = Math.max(0, Math.ceil(x)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+  function ctText(c) {
+    if (c.kind === 'level') return 'Raise shaft ' + (c.i + 1) + ' (' + DM.ORES[c.i][0] + ') to Lv ' + c.target;
+    if (c.kind === 'stage') return 'Raise the ' + (c.i === 'lift' ? 'elevator' : 'warehouse') + ' to Lv ' + c.target;
+    if (c.kind === 'earn') return 'Earn ◆' + DM.fmt(c.target) + ' in ' + mmss(c.time);
+    if (c.kind === 'dig') return 'Dig by hand ' + c.target + ' times in ' + c.time + 's';
+    return 'Open shaft ' + c.target;
+  }
+  function ctShort(c) {
+    const [cur, tgt] = DM.contractProgress(s, c);
+    if (c.kind === 'earn') return DM.fmt(cur) + ' / ' + DM.fmt(tgt);
+    if (c.kind === 'level' || c.kind === 'stage') return 'Lv ' + cur + ' / ' + tgt;
+    return cur + ' / ' + tgt;
+  }
+  function contractUI() {
+    const b = $('contract'), c = s.contract;
+    if (!c || paused) { b.classList.remove('on'); return; }
+    b.classList.add('on');
+    b.classList.toggle('offer', !c.accepted);
+    if (!c.accepted) { b.innerHTML = '📋 <b>New contract!</b> <span>' + mmss(c.offer) + '</span>'; return; }
+    const [cur, tgt] = DM.contractProgress(s, c);
+    const pct = Math.max(0, Math.min(100, c.kind === 'level' || c.kind === 'stage' ? 100 * (cur - (c.startLv || 0)) / Math.max(1, tgt - (c.startLv || 0)) : 100 * cur / tgt));
+    b.innerHTML = '📋 ' + ctShort(c) + ' <span' + (c.left < 30 ? ' class="warn"' : '') + '>' + mmss(c.left) + '</span><i style="width:' + pct.toFixed(0) + '%"></i>';
+  }
+  function showContract() {
+    const c = s.contract; if (!c) return;
+    modalKind = 'contract';
+    let h = '<p class="p">A buyer wants a rush job. Finish in time and they pay a bonus. Miss it and nothing is lost.</p>';
+    h += '<div class="item"><div class="t"><b>' + ctText(c) + '</b><span>' + (c.accepted ? 'Progress ' + ctShort(c) + ' · ' + mmss(c.left) + ' left' : 'Time once accepted: ' + mmss(c.time)) + '</span></div>' +
+      (c.kind === 'level' ? '<button data-go="sh' + c.i + '">Go</button>' : (c.kind === 'stage' ? '<button data-go="' + c.i + '">Go</button>' : '')) + '</div>';
+    h += '<p class="p">Reward: <b>◆' + DM.fmt(c.reward) + '</b></p>';
+    if (!c.accepted) h += '<div class="ctBtns"><button id="ctYes" class="cta">Accept</button><button id="ctNo" class="ghost">Skip</button></div>';
+    else h += '<div class="ctBtns"><button id="ctNo" class="ghost">Abandon contract</button></div>';
+    h += '<p class="p" style="opacity:.7">Contracts done: ' + (s.stats.contracts || 0) + '. Buyers only call while you are watching the mine.</p>';
+    openModal('Contract', h);
+    const y = $('ctYes'); if (y) y.onclick = () => { const cc = s.contract; DM.acceptContract(s); if (cc) cc.startLv = DM.contractProgress(s, cc)[0]; sfx.buy(); closeModal(); contractUI(); };
+    $('ctNo').onclick = () => { DM.skipContract(s); closeModal(); contractUI(); };
+  }
+  function onContract(r) {
+    if (r.offer) { sfx.kick(); toast('📋 <b>A buyer has a contract for you.</b> Tap the 📋 card to see it.'); }
+    else if (r.done) {
+      sfx.big(); toast('📋 <b>Contract complete!</b> +◆' + DM.fmt(r.reward));
+      const p = stageAt('wh'); burst(p.x, p.y, 20, ['#ffd76a', '#fff6c0', '#9be37a'], 300); floatText(p.x - 30, p.y - 10, '📋 +◆' + DM.fmt(r.reward), '#9be37a', true);
+      afterBuy();
+    } else if (r.failed) { sfx.no(); toast('📋 The contract ran out of time. Another buyer will call soon.'); }
+  }
+  $('contract').onclick = showContract;
+
   // Bottleneck explainer: tap the Limit chip.
   function showLimit() {
     modalKind = 'limit';
@@ -892,7 +944,7 @@
       let best = 0, bv = Infinity;
       s.shafts.forEach((x, i) => { const c = DM.upgradeCost(s, 'shaft', i); if (c < bv) { bv = c; best = i; } });
       y = s.shafts.length ? rowY(best) - 120 : digY() - 120;
-    }
+    } else if (b.dataset.go.startsWith('sh')) y = rowY(+b.dataset.go.slice(2)) - 120;
     view.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
   });
 

@@ -178,6 +178,81 @@
     return { boost: 3 };
   }
 
+  // --- Contracts: timed orders from buyers, active play only (the page and the sim tick them; offline time doesn't count). ---
+  // One at a time: an offer waits CONTRACT_OFFER s; accepted, it runs its own timer. Reward = seconds of income at offer time.
+  const CONTRACT_FIRST = 150, CONTRACT_GAP = [240, 420], CONTRACT_OFFER = 90;
+  const CONTRACT_KINDS = {
+    level: { time: 240, pay: 45 },  // raise one shaft by a few levels
+    stage: { time: 240, pay: 45 },  // raise the elevator or warehouse
+    earn: { time: 240, pay: 40 },   // earn a sum within the time
+    dig: { time: 60, pay: 30 },     // dig by hand N times
+    open: { time: 300, pay: 60 },   // retired (old saves may still hold one)
+  };
+  function contractEligible(s) { return s.shafts.length >= 3 && s.wh.foreman && s.lift.foreman; }
+  // levels needed so the upgrades cost about `secs` seconds of income
+  function levelsFor(s, what, i, secs) {
+    const budget = potentialIncome(s) * secs;
+    let k = 1; while (k < 25 && multiCost(s, what, i, k + 1) <= budget) k++;
+    return Math.max(2, k);
+  }
+  function makeContract(s, rnd) {
+    rnd = rnd || Math.random;
+    const inc = potentialIncome(s), n = s.shafts.length;
+    const kinds = ['level', 'level', 'stage', 'earn', 'dig'];
+    // no "open the next shaft" contract: pushing players to open early shortened the arc by ~40% in the sim
+    const kind = kinds[Math.floor(rnd() * kinds.length)];
+    const K = CONTRACT_KINDS[kind];
+    const c = { kind, time: K.time, left: K.time, offer: CONTRACT_OFFER, accepted: false, reward: Math.max(200, inc * K.pay), base: 0, target: 0, i: 0 };
+    if (kind === 'level') { c.i = Math.floor(rnd() * n); c.target = s.shafts[c.i].level + levelsFor(s, 'shaft', c.i, 30); }
+    else if (kind === 'stage') { const b = bottleneck(s); c.i = b === 'wh' ? 'wh' : b === 'lift' ? 'lift' : (rnd() < 0.5 ? 'lift' : 'wh'); c.target = s[c.i].level + levelsFor(s, c.i, 0, 30); }
+    else if (kind === 'earn') c.target = inc * 240 * 1.2;
+    else if (kind === 'dig') c.target = 40;
+    else c.target = n + 1;
+    return c;
+  }
+  function contractProgress(s, c) {
+    c = c || s.contract; if (!c) return [0, 1];
+    if (c.kind === 'level') return [s.shafts[c.i] ? s.shafts[c.i].level : 0, c.target];
+    if (c.kind === 'stage') return [s[c.i].level, c.target];
+    if (c.kind === 'earn') return [c.accepted ? s.runEarned - c.base : 0, c.target];
+    if (c.kind === 'dig') return [c.accepted ? s.stats.taps - c.base : 0, c.target];
+    return [s.shafts.length, c.target];
+  }
+  function acceptContract(s) {
+    const c = s.contract; if (!c || c.accepted) return false;
+    c.accepted = true; c.left = c.time;
+    if (c.kind === 'earn') c.base = s.runEarned;
+    if (c.kind === 'dig') c.base = s.stats.taps;
+    return true;
+  }
+  function skipContract(s, rnd) { s.contract = null; s.contractWait = CONTRACT_GAP[0] + (rnd || Math.random)() * (CONTRACT_GAP[1] - CONTRACT_GAP[0]); }
+  // Advance contracts by dt seconds of active play. Returns {offer}, {done, reward}, {failed}, {expired} or null.
+  function tickContract(s, dt, rnd) {
+    const c = s.contract;
+    if (!c) {
+      if (!contractEligible(s)) return null;
+      s.contractWait -= dt;
+      if (s.contractWait > 0) return null;
+      s.contract = makeContract(s, rnd);
+      return { offer: s.contract };
+    }
+    if (!c.accepted) {
+      c.offer -= dt;
+      if (c.offer <= 0) { skipContract(s, rnd); return { expired: c }; }
+      return null;
+    }
+    const [cur, tgt] = contractProgress(s, c);
+    if (cur >= tgt) {
+      earn(s, c.reward);
+      s.stats.contracts = (s.stats.contracts || 0) + 1;
+      skipContract(s, rnd);
+      return { done: c, reward: c.reward };
+    }
+    c.left -= dt;
+    if (c.left <= 0) { skipContract(s, rnd); s.stats.contractsFailed = (s.stats.contractsFailed || 0) + 1; return { failed: c }; }
+    return null;
+  }
+
   // --- Prestige: sell the mine for deeds. Each deed: +10% everything, forever. ---
   const DEED_BONUS = 0.10;
   function deedsFor(totalEarned) { const x = Math.log10(Math.max(1, totalEarned)) - BAL.DEED_LOG0; return x <= 0 ? 0 : Math.floor(BAL.DEED_K * x * x); }
@@ -219,6 +294,9 @@
     { id: 'relicmax', name: 'Polished', desc: 'Raise a relic to tier 5', test: s => Object.keys(s.relics).some(k => s.relics[k] >= RELIC_MAX) },
     { id: 'events10', name: 'Opportunist', desc: 'Catch 10 mine events', test: s => (s.stats.events || 0) >= 10 },
     { id: 'events50', name: 'Eagle Eye', desc: 'Catch 50 mine events', test: s => (s.stats.events || 0) >= 50 },
+    { id: 'contract1', name: 'Signed', desc: 'Complete a contract', test: s => (s.stats.contracts || 0) >= 1 },
+    { id: 'contract25', name: 'Reliable Supplier', desc: 'Complete 25 contracts', test: s => (s.stats.contracts || 0) >= 25 },
+    { id: 'contract100', name: 'Company of Record', desc: 'Complete 100 contracts', test: s => (s.stats.contracts || 0) >= 100 },
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
 
@@ -237,6 +315,8 @@
     s.shop = {};
     s.digProgress = 0;
     s.runTime = 0;
+    s.contract = null; // a run's contracts point at its shafts, so selling clears them
+    s.contractWait = CONTRACT_FIRST;
     return s;
   }
 
@@ -247,7 +327,7 @@
       prestiges: 0,
       totalEarned: 0, // across all runs (for deeds)
       ach: {},
-      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0 },
+      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
       relics: {},
       lastSeen: now || 0,
       settings: { muted: false },
@@ -264,6 +344,9 @@
     s.lift = Object.assign({ level: 1, foreman: false, work: 0 }, raw.lift || {});
     s.wh = Object.assign({ level: 1, foreman: false, work: 0 }, raw.wh || {});
     s.shafts = (raw.shafts || []).map(x => Object.assign({ level: 1, stash: 0, foreman: false, work: 0 }, x));
+    const c = s.contract;
+    if (c && (typeof c !== 'object' || !CONTRACT_KINDS[c.kind] || (c.kind === 'level' && !s.shafts[c.i]))) s.contract = null;
+    if (typeof s.contractWait !== 'number' || !isFinite(s.contractWait)) s.contractWait = CONTRACT_FIRST;
     s.v = SAVE_VERSION;
     return s;
   }
@@ -500,6 +583,7 @@
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
     step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
+    CONTRACT_KINDS, CONTRACT_FIRST, CONTRACT_GAP, CONTRACT_OFFER, contractEligible, makeContract, contractProgress, acceptContract, skipContract, tickContract,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DM = api;

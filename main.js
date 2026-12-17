@@ -23,6 +23,8 @@
   let W = innerWidth, H = innerHeight, dpr = 1, OX = 0, FW = innerWidth;
   const perf = [];
   const particles = [];
+  const floaters = []; // world-space rising text: {x, y, text, c, life, max, big}
+  let saleAcc = 0, saleT = 0, dispCash = null;
   const offlineInfo = DM.applyOffline(s, Date.now());
   DM.checkAch(s);
 
@@ -69,6 +71,9 @@
     big: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.06), i * 80)); },
     no: () => tone(160, 0.12, 'sawtooth', 0.03, 110),
     kick: () => tone(330, 0.05, 'triangle', 0.05),
+    coin: () => tone(1320 + Math.random() * 200, 0.05, 'square', 0.018),
+    ms: () => { [659, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'square', 0.045), i * 55)); },
+    biome: () => { [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'triangle', 0.06), i * 110)); },
   };
 
   // ---------- Canvas & textures ----------
@@ -185,20 +190,58 @@
     if (buyMode === 'max') return Math.max(1, DM.maxAffordable(s, what, i));
     return buyMode;
   }
+  function levelOf(what, i) { return what === 'shaft' ? s.shafts[i].level : s[what].level; }
+  // where a stage sits in the world (column coordinates), for bursts and floating text
+  function stageAt(what, i) {
+    if (what === 'shaft') return { x: TUN_X + 70, y: rowY(i) + TUN_FLOOR - 40 };
+    if (what === 'lift') return { x: LIFT_X + LIFT_W / 2, y: GROUND - 40 };
+    return { x: W - 76, y: GROUND - 60 };
+  }
+  function burst(x, y, n, cols, speed) {
+    for (let k = 0; k < n; k++) particles.push({ x, y, vx: (Math.random() - 0.5) * speed, vy: -Math.random() * speed * 0.9 - 40, life: 0.7 + Math.random() * 0.4, c: cols[k % cols.length], sz: 4 + (k % 3 === 0 ? 2 : 0) });
+  }
+  function floatText(x, y, text, c, big) { floaters.push({ x, y, text, c, life: big ? 1.8 : 1.1, max: big ? 1.8 : 1.1, big: !!big }); if (floaters.length > 40) floaters.shift(); }
   function buyUp(what, i) {
     const n = nFor(what, i);
-    if (DM.upgrade(s, what, i, n)) { sfx.buy(); afterBuy(); } else sfx.no();
+    const before = levelOf(what, i);
+    if (DM.upgrade(s, what, i, n)) {
+      const after = levelOf(what, i);
+      const crossed = DM.MILESTONES.filter(m => before < m && after >= m).length;
+      if (crossed) {
+        const p = stageAt(what, i);
+        const mult = what === 'shaft' ? Math.pow(2, crossed) : Math.pow(1.5, crossed);
+        burst(p.x, p.y, 22, ['#ffe066', '#fff6c0', '#ffb43a'], 320);
+        floatText(p.x + 20, p.y - 10, '★ Lv ' + after + ' · speed ×' + (Math.round(mult * 100) / 100), '#ffe066', true);
+        sfx.ms();
+      } else sfx.buy();
+      afterBuy();
+    } else sfx.no();
   }
   function buyFm(what, i) {
-    if (DM.hireForeman(s, what, i)) { sfx.big(); toast('<b>Foreman hired!</b> That stage now runs on its own.'); afterBuy(); } else sfx.no();
+    if (DM.hireForeman(s, what, i)) {
+      sfx.big(); toast('<b>Foreman hired!</b> That stage now runs on its own.');
+      const p = stageAt(what, i); burst(p.x, p.y, 16, ['#ffd76a', '#e8e0d0', '#7ad0ff'], 260); floatText(p.x + 10, p.y - 6, '👷 On duty!', '#ffe7b0', true);
+      afterBuy();
+    } else sfx.no();
+  }
+  function biomeBanner(b) {
+    const B = DM.BIOMES[b];
+    const d = el('div', 'banner', document.body, '<small>New biome</small>' + B.name);
+    d.style.color = B.accent; d.style.borderColor = B.accent;
+    setTimeout(() => d.remove(), 2800);
   }
   function openNext() {
     if (DM.openShaft(s)) {
       sfx.big();
       const i = s.shafts.length - 1;
       const b = DM.biomeOf(i);
-      if (i > 0 && i % 5 === 0) toast('<b>New biome: ' + DM.BIOMES[b].name + '!</b> ' + DM.ORES[i][0] + ' found.');
-      buildRows(true); afterBuy();
+      if (i > 0 && i % 5 === 0) { toast('<b>New biome: ' + DM.BIOMES[b].name + '!</b> ' + DM.ORES[i][0] + ' found.'); biomeBanner(b); setTimeout(sfx.biome, 150); }
+      buildRows(true);
+      // dust along the new tunnel
+      const oc = DM.ORES[i][1], B = DM.BIOMES[b];
+      for (let x = TUN_X + 30; x < W - 30; x += 60) burst(x, rowY(i) + TUN_FLOOR - 20, 4, [B.rock2, oc, B.accent], 200);
+      floatText(W / 2, rowY(i) + TUN_TOP + 30, DM.ORES[i][0] + '!', oc, true);
+      afterBuy();
     } else sfx.no();
   }
   function digTap(e) {
@@ -233,7 +276,9 @@
     const cost = DM.multiCost(s, what, i, n);
     const nm = DM.nextMilestone(level);
     const msTxt = nm && nm - level <= 15 ? ' <span class="ms">★' + nm + '</span>' : '';
-    btn.innerHTML = '<span class="l1">Lv ' + level + ' → ' + (level + n) + msTxt + '</span>◆ ' + DM.fmt(cost);
+    let bar = '';
+    if (nm) { const prev = DM.MILESTONES.filter(m => m <= level).pop() || 1; bar = '<i class="msbar" style="width:' + Math.round(100 * (level - prev) / (nm - prev)) + '%"></i>'; }
+    btn.innerHTML = '<span class="l1">Lv ' + level + ' → ' + (level + n) + msTxt + '</span>◆ ' + DM.fmt(cost) + bar;
     btn.classList.toggle('no', cost > s.cash);
   }
   function fmBtn(btn, what, i, has) {
@@ -246,7 +291,10 @@
     const now = performance.now();
     if (!force && now - lastUI < 150) return;
     lastUI = now;
-    $('cash').textContent = DM.fmt(s.cash);
+    if (dispCash === null || s.cash < dispCash) dispCash = s.cash;
+    else dispCash += (s.cash - dispCash) * 0.45;
+    if (Math.abs(s.cash - dispCash) <= Math.max(0.5, s.cash * 0.002)) dispCash = s.cash;
+    $('cash').textContent = DM.fmt(dispCash);
     const inc = DM.potentialIncome(s);
     const idle = DM.automatedIncome(s);
     const bst = s.boost && s.boost.t > 0 ? ' · 🔥×' + s.boost.mult + ' ' + Math.ceil(s.boost.t) + 's' : '';
@@ -581,6 +629,16 @@
     // particles
     for (const p of particles) { ctx.globalAlpha = Math.min(1, p.life * 2); rect(p.x, p.y - st, p.sz, p.sz, p.c); }
     ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    for (const f of floaters) {
+      const y = f.y - st; if (y < -20 || y > H + 20) continue;
+      const a = Math.min(1, f.life / (f.max * 0.35));
+      const grow = f.big ? 1 + Math.max(0, f.life - f.max + 0.2) * 1.5 : 1;
+      ctx.globalAlpha = a; ctx.font = 'bold ' + Math.round((f.big ? 16 : 13) * grow) + 'px monospace';
+      const hw = ctx.measureText(f.text).width / 2 + 6, x = Math.max(hw, Math.min(W - hw, f.x));
+      ctx.fillStyle = '#000c'; ctx.fillText(f.text, x + 1, y + 2); ctx.fillStyle = f.c; ctx.fillText(f.text, x, y);
+    }
+    ctx.globalAlpha = 1;
   }
 
 
@@ -686,11 +744,24 @@
     if (!paused) {
       at += dt;
       let left = dt;
+      const e0 = s.runEarned;
       while (left > 0) { const h = Math.min(0.1, left); const f = DM.step(s, h); if (f && f.length) f.forEach(relicFound); left -= h; }
       for (let k = particles.length - 1; k >= 0; k--) {
         const p = particles[k]; p.life -= dt; p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.life <= 0) particles.splice(k, 1);
       }
+      saleAcc += Math.max(0, s.runEarned - e0);
+      saleT += dt;
+      if (saleT >= 1.2) {
+        if (saleAcc > 0 && view.scrollTop < SURF) {
+          const wx = W - 140;
+          floatText(wx + 64 + (Math.random() - 0.5) * 30, GROUND - 46, '+◆' + DM.fmt(saleAcc), '#ffd76a', false);
+          burst(wx + 64, GROUND - 30, 3, ['#ffd76a', '#ffb43a'], 160);
+          if (saleAcc > s.cash * 0.02) sfx.coin();
+        }
+        saleAcc = 0; saleT = 0;
+      }
+      for (let k = floaters.length - 1; k >= 0; k--) { const f = floaters[k]; f.life -= dt; f.y -= (f.big ? 26 : 38) * dt; if (f.life <= 0) floaters.splice(k, 1); }
       tickEvent(dt);
       saveT += dt;
       if (saveT > 5) { saveT = 0; save(); for (const a of DM.checkAch(s)) { toast('🏆 <b>' + a.name + '</b> — ' + a.desc); sfx.big(); } }
@@ -747,6 +818,7 @@
     sfx.big();
     toast('💎 <b>Relic found: ' + g.relic.name + '</b>' + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '') + ' · +5% ore sales forever');
     const sh = s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome);
+    if (sh >= 0) floatText(TUN_X + 90, rowY(sh) + TUN_FLOOR - 50, '💎 ' + g.relic.name, DM.BIOMES[g.relic.biome].accent, true);
     if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
     afterBuy();
   }

@@ -42,7 +42,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .ctrls { position: absolute; left: 80px; right: 8px; bottom: 6px; display: flex; gap: 6px; }
 .up, .fm, .open { border: 0; border-radius: 12px; padding: 5px 8px; font-weight: 800; font-size: 12px; line-height: 1.1;
   box-shadow: inset 0 -3px 0 #0005; text-align: left; }
-.up { flex: 1; background: #2f7a3a; color: #f2ffe9; min-width: 0; }
+.up { flex: 1; background: #2f7a3a; color: #f2ffe9; min-width: 0; position: relative; overflow: hidden; }
+.up .msbar { position: absolute; left: 0; bottom: 0; height: 3px; background: #ffe066; opacity: .8; transition: width .2s; }
 .up .l1 { display: block; font-size: 11px; opacity: .85; font-weight: 700; }
 .up.no, .fm.no, .open.no { background: #4a3a30; color: #b8a690; }
 .fm { background: #7a4fb8; color: #fff; width: 104px; }
@@ -106,3 +107,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   background: #3a2414; color: #ffe066; font-weight: 800; font-size: 13px; padding: 9px 12px; box-shadow: 0 3px 0 #0008; animation: bob .6s ease-in-out infinite alternate; max-width: calc(100vw - 90px); }
 
 .label .biomeTag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; border: 1px solid; background: #000b; font-size: 11px; font-weight: 800; opacity: 1; filter: brightness(1.35); }
+
+/* feel pass: biome reveal banner */
+.banner { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 9; pointer-events: none; background: #120a06e6; border: 3px solid; border-radius: 16px; padding: 12px 26px 14px; font-size: 28px; font-weight: 900; letter-spacing: 1px; text-align: center; text-shadow: 0 3px 0 #000; box-shadow: 0 8px 0 #0009, 0 0 40px #0008; animation: bannerIn 2.8s ease-out forwards; white-space: nowrap; }
+.banner small { display: block; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #e8dcc8; opacity: .8; }
+@keyframes bannerIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }

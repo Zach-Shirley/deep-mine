@@ -43,7 +43,7 @@
   // --- Balance knobs (the simulator tunes these) ---
   const BAL = {
     V: 6,          // ore value growth per shaft
-    UC: 2.1,       // extra unlock-cost growth per shaft (cost grows V*UC per shaft)
+    UC: 2.18,      // extra unlock-cost growth per shaft (cost grows V*UC per shaft); 2.1 until layer 8, raised once the sim opened shafts eagerly
     UP: 1.5,       // extra upgrade-cost growth per shaft
     SG: 1.14,      // shaft upgrade cost growth per level
     LG: 1.15,      // elevator/warehouse cost growth per level

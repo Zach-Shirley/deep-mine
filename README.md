@@ -16,6 +16,6 @@ Play: https://zach-shirley.github.io/deep-mine/
 ## Files
 - `engine.js`: all game rules and balance (shared by the page and the simulator)
 - `main.js`: rendering, input, UI, saving (`localStorage` key `deep-mine:save`)
-- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`; set `CATCH=0.7` to simulate mine events caught 70% of the time while active, and `CT=1` to take every contract offered
+- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`; set `CATCH=0.7` to simulate mine events caught 70% of the time while active, and `CT=1` to take every contract offered. The simulated player opens each new shaft as soon as it can afford it (`EAGER=0` for the older cautious buyer). Engaged player (`CATCH=0.7 CT=1 node sim/sim.js 24 60 1`): Core ~3h, Starfall Hollow ~10h, all 35 shafts ~21-23h.
 
 All rights reserved; source is public to read.

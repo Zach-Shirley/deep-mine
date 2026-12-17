@@ -11,6 +11,7 @@ const PRESTIGE_RATIO = +(process.env.PR || 0.6);
 const CATCH = +(process.env.CATCH || 0); // chance an engaged player catches each event (0 = events off)
 const CONTRACTS = +(process.env.CT || 0); // 1 = take every contract offered while active
 if (process.env.CTPAY) for (const k in DM.CONTRACT_KINDS) DM.CONTRACT_KINDS[k].pay *= +process.env.CTPAY; // scale contract rewards for testing
+const EAGER = process.env.EAGER === undefined ? 1 : +process.env.EAGER; // default 1 = open the next shaft as soon as it's affordable, like a real player pressing the big button; EAGER=0 = the older cautious buyer
 const QUIET = process.argv.includes('--quiet');
 
 function soft(s) {
@@ -55,6 +56,7 @@ function decide(s) {
     let hired = false;
     for (let i = 1; i < s.shafts.length; i++) if (!s.shafts[i].foreman && s.cash >= DM.foremanCost(s, 'shaft', i)) { DM.hireForeman(s, 'shaft', i); hired = true; bought++; break; }
     if (hired) continue;
+    if (EAGER && s.shafts.length < DM.NSHAFTS && s.cash >= DM.shaftUnlockCost(s.shafts.length)) { DM.openShaft(s); bought++; continue; }
     for (const u of DM.SHOP) if ((u.kind === 'offline' || u.kind === 'tap') && !s.shop[u.id] && s.shafts.length >= u.at && s.cash >= DM.shopCost(u) * 3) { DM.buyShop(s, u.id); bought++; }
     const base = soft(s) + 1e-300;
     const inc = Math.max(DM.potentialIncome(s), 1e-9);

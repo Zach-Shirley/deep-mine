@@ -1,0 +1,109 @@
+// Simulated player for Deep Mine balance. Usage: node sim/sim.js [hours] [checkSeconds]
+'use strict';
+const DM = require('../engine.js');
+if (process.env.BAL) Object.assign(DM.BAL, JSON.parse(process.env.BAL));
+
+const HOURS = +(process.argv[2] || 4);
+const CHECK = +(process.argv[3] || 10); // seconds between decisions
+const TAPS_PER_SEC = +(process.argv[4] || 2); // hand digging while actively playing
+const ACTIVE_MIN = +(process.argv[5] || 1e9); // minutes of active tapping; after that, idle check-ins only
+const PRESTIGE_RATIO = +(process.env.PR || 0.6);
+const QUIET = process.argv.includes('--quiet');
+
+function soft(s) {
+  const m = DM.totalMineRate(s), l = DM.liftRateS(s), w = DM.whRateS(s);
+  if (m <= 0) return 0;
+  const k = 4;
+  return Math.pow(Math.pow(m, -k) + Math.pow(l, -k) + Math.pow(w, -k), -1 / k) * DM.sellMult(s);
+}
+// Each candidate: cost, do(), undo() so gains are measured without cloning.
+function candidates(s) {
+  const c = [];
+  const n = s.shafts.length;
+  if (n < DM.NSHAFTS) c.push({ kind: 'open', cost: DM.shaftUnlockCost(n),
+    do: () => s.shafts.push({ level: 1, stash: 0, foreman: true, work: 0 }), undo: () => s.shafts.pop() });
+  for (let i = 0; i < n; i++) c.push({ kind: 'shaft', i, cost: DM.upgradeCost(s, 'shaft', i),
+    do: () => s.shafts[i].level++, undo: () => s.shafts[i].level-- });
+  c.push({ kind: 'lift', cost: DM.upgradeCost(s, 'lift'), do: () => s.lift.level++, undo: () => s.lift.level-- });
+  c.push({ kind: 'wh', cost: DM.upgradeCost(s, 'wh'), do: () => s.wh.level++, undo: () => s.wh.level-- });
+  for (const u of DM.SHOP) if (!s.shop[u.id] && n >= u.at && u.kind !== 'offline' && u.kind !== 'tap')
+    c.push({ kind: 'shop', id: u.id, cost: DM.shopCost(u), do: () => { s.shop[u.id] = 1; }, undo: () => { delete s.shop[u.id]; } });
+  return c;
+}
+
+function decide(s) {
+  let bought = 0;
+  for (let guard = 0; guard < 2000; guard++) {
+    if (s.shafts.length && !s.shafts[0].foreman && s.cash >= DM.foremanCost(s, 'shaft', 0)) { DM.hireForeman(s, 'shaft', 0); bought++; continue; }
+    if (!s.lift.foreman && s.shafts.length && s.cash >= DM.LIFT_FOREMAN) { DM.hireForeman(s, 'lift'); bought++; continue; }
+    if (!s.wh.foreman && s.shafts.length && s.cash >= DM.WH_FOREMAN) { DM.hireForeman(s, 'wh'); bought++; continue; }
+    let hired = false;
+    for (let i = 1; i < s.shafts.length; i++) if (!s.shafts[i].foreman && s.cash >= DM.foremanCost(s, 'shaft', i)) { DM.hireForeman(s, 'shaft', i); hired = true; bought++; break; }
+    if (hired) continue;
+    for (const u of DM.SHOP) if ((u.kind === 'offline' || u.kind === 'tap') && !s.shop[u.id] && s.shafts.length >= u.at && s.cash >= DM.shopCost(u) * 3) { DM.buyShop(s, u.id); bought++; }
+    const base = soft(s) + 1e-300;
+    const inc = Math.max(DM.potentialIncome(s), 1e-9);
+    let best = null, bestScore = Infinity;
+    for (const c of candidates(s)) {
+      c.do(); const gain = soft(s) - base; c.undo();
+      if (gain <= 0) continue;
+      const wait = Math.max(0, c.cost - s.cash) / inc;
+      const score = c.cost / gain + wait;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    if (!best || best.cost > s.cash) break;
+    if (best.kind === 'open') DM.openShaft(s);
+    else if (best.kind === 'shaft') DM.upgrade(s, 'shaft', best.i, 1);
+    else if (best.kind === 'lift') DM.upgrade(s, 'lift', 0, 1);
+    else if (best.kind === 'wh') DM.upgrade(s, 'wh', 0, 1);
+    else if (best.kind === 'shop') DM.buyShop(s, best.id);
+    bought++;
+  }
+  return bought;
+}
+
+function run() {
+  const s = DM.newState(0);
+  const events = [];
+  const mark = (t, what) => { events.push([t, what]); if (!QUIET) console.log(DM.fmtTime(t).padStart(8), what); };
+  const dt = 0.25;
+  const total = HOURS * 3600;
+  let nextCheck = 0, tapAcc = 0;
+  let lastShafts = 0, lastBiome = -1;
+  const achSeen = {};
+  let t = 0;
+  for (; t < total; t += dt) {
+    const active = t < ACTIVE_MIN * 60;
+    if (active) {
+      tapAcc += TAPS_PER_SEC * dt;
+      while (tapAcc >= 1) { tapAcc--; DM.tapDig(s); }
+      // kick manual stages while playing
+      for (let i = 0; i < s.shafts.length; i++) DM.tapShaft(s, i);
+      DM.tapLift(s); DM.tapWh(s);
+    }
+    DM.step(s, dt);
+    if (t >= nextCheck) {
+      nextCheck = t + (active ? CHECK : Math.max(CHECK, 300));
+      decide(s);
+      if (DM.canPrestige(s)) {
+        const g = DM.prestigeGain(s);
+        if (g >= Math.max(5, (s.deeds + 10) * PRESTIGE_RATIO) && s.runTime > 600) {
+          mark(t, `PRESTIGE #${s.prestiges + 1}: +${g} deeds (had ${s.deeds}), shafts ${s.shafts.length}, run ${DM.fmtTime(s.runTime)}`);
+          DM.prestige(s); lastShafts = 0; lastBiome = -1;
+        }
+      }
+    }
+    if (s.shafts.length !== lastShafts) {
+      lastShafts = s.shafts.length;
+      const b = DM.biomeOf(lastShafts - 1);
+      if (lastShafts <= 3 || lastShafts % 5 === 0 || b !== lastBiome) mark(t, `shaft ${lastShafts} (${DM.BIOMES[b].name}) cash/s ${DM.fmt(DM.potentialIncome(s))}`);
+      lastBiome = b;
+    }
+    for (const a of DM.checkAch(s)) if (!achSeen[a.id]) { achSeen[a.id] = 1; mark(t, `ach: ${a.name}`); }
+  }
+  console.log('---');
+  console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
+  return { s, events };
+}
+if (require.main === module) run();
+module.exports = { run };

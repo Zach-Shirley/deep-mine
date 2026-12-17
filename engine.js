@@ -1,0 +1,406 @@
+// Deep Mine engine: pure game logic shared by the browser and the Node simulator.
+(function (root) {
+  'use strict';
+
+  const SAVE_VERSION = 1;
+
+  const BIOMES = [
+    { id: 'topsoil', name: 'Topsoil', rock: '#6b4a2f', rock2: '#7d5737', dark: '#3a2616', accent: '#a8743f' },
+    { id: 'granite', name: 'Granite Deep', rock: '#5a5f66', rock2: '#6c727a', dark: '#2c3035', accent: '#9aa3ad' },
+    { id: 'crystal', name: 'Crystal Caves', rock: '#3b2f5c', rock2: '#4a3b72', dark: '#1d1733', accent: '#b98cff' },
+    { id: 'magma', name: 'Magma Depths', rock: '#4a1f19', rock2: '#5c2a20', dark: '#220c09', accent: '#ff7a2a' },
+    { id: 'ruins', name: 'Ancient Ruins', rock: '#5c5236', rock2: '#6e6343', dark: '#2b2617', accent: '#e8c45a' },
+    { id: 'core', name: 'The Core', rock: '#1d2b3a', rock2: '#24384c', dark: '#0b1118', accent: '#5ff2e0' },
+  ];
+
+  const ORES = [
+    ['Coal', '#2b2b2b'], ['Copper', '#d9733b'], ['Tin', '#b9c0c4'], ['Iron', '#a35b45'], ['Lead', '#6d7585'],
+    ['Silver', '#dfe6ec'], ['Nickel', '#9fae9a'], ['Gold', '#ffd23f'], ['Platinum', '#e6f2f5'], ['Cobalt', '#3f6fd8'],
+    ['Quartz', '#f4f0ff'], ['Amethyst', '#a35cff'], ['Topaz', '#ffb347'], ['Sapphire', '#2f6bff'], ['Emerald', '#2fdc7a'],
+    ['Obsidian', '#1a1020'], ['Sulfur', '#f1e24a'], ['Fire Opal', '#ff6a3d'], ['Ruby', '#e0115f'], ['Dragonstone', '#ff2d2d'],
+    ['Relic Bronze', '#c58a3a'], ['Glyph Stone', '#8fd1c4'], ['Idol Gold', '#ffcc33'], ['Sunmetal', '#ffef7a'], ['Starglass', '#bfe8ff'],
+    ['Mantle Iron', '#7a3d3d'], ['Heartcrystal', '#ff5fa8'], ['Voidstone', '#4b2a7a'], ['Aether', '#9ffcff'], ['Core Shard', '#5ff2e0'],
+  ];
+
+  const NSHAFTS = ORES.length; // 30
+
+  function biomeOf(i) { return Math.min(BIOMES.length - 1, Math.floor(i / 5)); }
+
+  // Milestone multipliers at certain levels.
+  const MILESTONES = [10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500];
+  function milestoneMult(L) {
+    let m = 1;
+    for (const t of MILESTONES) if (L >= t) m *= 2; else break;
+    return m;
+  }
+  function nextMilestone(L) {
+    for (const t of MILESTONES) if (L < t) return t;
+    return null;
+  }
+
+  // --- Balance knobs (the simulator tunes these) ---
+  const BAL = {
+    V: 6,          // ore value growth per shaft
+    UC: 2.1,       // extra unlock-cost growth per shaft (cost grows V*UC per shaft)
+    UP: 1.5,       // extra upgrade-cost growth per shaft
+    SG: 1.14,      // shaft upgrade cost growth per level
+    LG: 1.15,      // elevator/warehouse cost growth per level
+    LR: 1.11,      // elevator/warehouse rate growth per level
+    SHOPF: 1.5,    // shop price as a multiple of the gate shaft's unlock cost
+    DEED_LOG0: 7, DEED_K: 5,
+  };
+
+  // --- Shafts ---
+  function scale(i) { return Math.pow(BAL.V, i); }
+  function shaftUnlockCost(i) { return i === 0 ? 10 : 40 * Math.pow(BAL.V * BAL.UC, i); }
+  function shaftRate(i, L) { return L <= 0 ? 0 : 1.0 * scale(i) * L * milestoneMult(L); }
+  function shaftUpCost(i, L) { return 5 * scale(i) * Math.pow(BAL.UP, i) * Math.pow(BAL.SG, L - 1); }
+  function shaftForemanCost(i) { return i === 0 ? 25 : shaftUnlockCost(i) * 1.5; }
+  function shaftWorkers(L) { return Math.min(5, 1 + Math.floor(L / 20)); }
+
+  // --- Elevator & Warehouse (rates in value per second) ---
+  function msCount(L) { let c = 0; for (const t of MILESTONES) if (L >= t) c++; return c; }
+  function liftRate(L) { return 1.4 * L * Math.pow(BAL.LR, L - 1) * Math.pow(1.5, msCount(L)); }
+  function liftUpCost(L) { return 8 * Math.pow(BAL.LG, L - 1); }
+  function whRate(L) { return 1.6 * L * Math.pow(BAL.LR, L - 1) * Math.pow(1.5, msCount(L)); }
+  function whUpCost(L) { return 9 * Math.pow(BAL.LG, L - 1); }
+  const LIFT_FOREMAN = 40, WH_FOREMAN = 65;
+
+  // --- Shop (one-time upgrades sold for cash; reset on prestige) ---
+  // kind: mine (shaft output), lift, wh, sell (sale value), tap, offline.
+  // `at` = shafts you must have open before it is on sale; price scales with that depth.
+  const SHOP = [
+    { id: 'gloves', name: 'Thick Gloves', desc: 'Digging by hand pays ×5', kind: 'tap', mult: 5, at: 1, cost: 300 },
+    { id: 'picks', name: 'Steel Picks', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 2 },
+    { id: 'cage', name: 'Wider Cage', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 2 },
+    { id: 'carts', name: 'Rail Carts', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 3 },
+    { id: 'logbook', name: 'Night Shift Log', desc: 'Offline earnings cap 4h → 8h', kind: 'offline', hours: 8, at: 3 },
+    { id: 'sorting', name: 'Ore Sorting', desc: 'Ore sells for ×1.5', kind: 'sell', mult: 1.5, at: 4 },
+    { id: 'lamps', name: 'Carbide Lamps', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 5 },
+    { id: 'winch', name: 'Steam Winch', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 6 },
+    { id: 'trucks', name: 'Haul Trucks', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 7 },
+    { id: 'jackhammer', name: 'Jackhammer', desc: 'Digging by hand pays ×10', kind: 'tap', mult: 10, at: 7 },
+    { id: 'drills', name: 'Pneumatic Drills', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 9 },
+    { id: 'assay', name: 'Assay Office', desc: 'Ore sells for ×1.5', kind: 'sell', mult: 1.5, at: 11 },
+    { id: 'counter', name: 'Counterweights', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 12 },
+    { id: 'conveyor', name: 'Surface Conveyor', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 13 },
+    { id: 'night2', name: 'Graveyard Shift', desc: 'Offline earnings cap → 12h', kind: 'offline', hours: 12, at: 14 },
+    { id: 'rigs', name: 'Boring Rigs', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 15 },
+    { id: 'exchange', name: 'Gem Exchange', desc: 'Ore sells for ×1.5', kind: 'sell', mult: 1.5, at: 17 },
+    { id: 'maglev', name: 'Maglev Lift', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 18 },
+    { id: 'freight', name: 'Freight Rail', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 19 },
+    { id: 'lasers', name: 'Mining Lasers', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 21 },
+    { id: 'heatsuits', name: 'Heat Suits', desc: 'Ore sells for ×1.5', kind: 'sell', mult: 1.5, at: 23 },
+    { id: 'gravity', name: 'Gravity Lift', desc: 'Elevator carries ×2', kind: 'lift', mult: 2, at: 24 },
+    { id: 'teleport', name: 'Ore Teleporter', desc: 'Warehouse hauls ×2', kind: 'wh', mult: 2, at: 25 },
+    { id: 'coretap', name: 'Core Tap', desc: 'All shafts dig ×2', kind: 'mine', mult: 2, at: 27 },
+    { id: 'market', name: 'Deep Market', desc: 'Ore sells for ×2', kind: 'sell', mult: 2, at: 29 },
+  ];
+  function shopCost(u) { return u.cost || BAL.SHOPF * shaftUnlockCost(u.at); }
+
+  // --- Prestige: sell the mine for deeds. Each deed: +10% everything, forever. ---
+  const DEED_BONUS = 0.10;
+  function deedsFor(totalEarned) { const x = Math.log10(Math.max(1, totalEarned)) - BAL.DEED_LOG0; return x <= 0 ? 0 : Math.floor(BAL.DEED_K * x * x); }
+  const PRESTIGE_MIN_SHAFT = 8; // need 8 shafts opened to sell
+
+  // --- Achievements ---
+  const ACH = [
+    { id: 'dig1', name: 'First Swing', desc: 'Dig by hand once', test: s => s.stats.taps >= 1 },
+    { id: 'shaft1', name: 'Breaking Ground', desc: 'Open your first shaft', test: s => s.shafts.length >= 1 },
+    { id: 'foreman1', name: 'Middle Management', desc: 'Hire a foreman', test: s => countForemen(s) >= 1 },
+    { id: 'auto', name: 'Runs Itself', desc: 'Automate the shaft, elevator and warehouse', test: s => s.lift.foreman && s.wh.foreman && s.shafts.length > 0 && s.shafts[0].foreman },
+    { id: 'shaft5', name: 'Below the Roots', desc: 'Open shaft 5', test: s => s.shafts.length >= 5 },
+    { id: 'granite', name: 'Hard Rock', desc: 'Reach the Granite Deep', test: s => s.shafts.length >= 6 },
+    { id: 'crystal', name: 'It Glows', desc: 'Reach the Crystal Caves', test: s => s.shafts.length >= 11 },
+    { id: 'magma', name: 'Hot Work', desc: 'Reach the Magma Depths', test: s => s.shafts.length >= 16 },
+    { id: 'ruins', name: 'Who Built This?', desc: 'Reach the Ancient Ruins', test: s => s.shafts.length >= 21 },
+    { id: 'core', name: 'Journey to the Middle', desc: 'Reach the Core', test: s => s.shafts.length >= 26 },
+    { id: 'bottom', name: 'Rock Bottom', desc: 'Open all 30 shafts', test: s => s.shafts.length >= 30 },
+    { id: 'k', name: 'Pocket Change', desc: 'Earn 1K in one mine', test: s => s.runEarned >= 1e3 },
+    { id: 'm', name: 'Millionaire', desc: 'Earn 1M in one mine', test: s => s.runEarned >= 1e6 },
+    { id: 'b', name: 'Ore Baron', desc: 'Earn 1B in one mine', test: s => s.runEarned >= 1e9 },
+    { id: 't', name: 'Tycoon', desc: 'Earn 1T in one mine', test: s => s.runEarned >= 1e12 },
+    { id: 'qa', name: 'Bottomless', desc: 'Earn 1Qa in one mine', test: s => s.runEarned >= 1e15 },
+    { id: 'lv100', name: 'Centurion', desc: 'Get any shaft to level 100', test: s => s.shafts.some(x => x.level >= 100) },
+    { id: 'lift100', name: 'Express Elevator', desc: 'Elevator level 100', test: s => s.lift.level >= 100 },
+    { id: 'wh100', name: 'Logistics', desc: 'Warehouse level 100', test: s => s.wh.level >= 100 },
+    { id: 'taps1k', name: 'Blistered', desc: 'Dig by hand 1,000 times', test: s => s.stats.taps >= 1000 },
+    { id: 'offline', name: 'Night Shift', desc: 'Collect offline earnings', test: s => s.stats.offlineCollects >= 1 },
+    { id: 'shop10', name: 'Well Equipped', desc: 'Buy 10 shop upgrades', test: s => Object.keys(s.shop).length >= 10 },
+    { id: 'prestige1', name: 'Sold!', desc: 'Sell a mine', test: s => s.prestiges >= 1 },
+    { id: 'prestige5', name: 'Serial Founder', desc: 'Sell 5 mines', test: s => s.prestiges >= 5 },
+    { id: 'deeds100', name: 'Deed Hoarder', desc: 'Hold 100 deeds', test: s => s.deeds >= 100 },
+  ];
+
+  function countForemen(s) {
+    return (s.lift.foreman ? 1 : 0) + (s.wh.foreman ? 1 : 0) + s.shafts.filter(x => x.foreman).length;
+  }
+
+  // --- State ---
+  function newRun(s) {
+    s.cash = 0;
+    s.runEarned = 0;
+    s.shafts = []; // {level, stash, foreman, work}
+    s.lift = { level: 1, foreman: false, work: 0 };
+    s.wh = { level: 1, foreman: false, work: 0 };
+    s.surface = 0;
+    s.shop = {};
+    s.digProgress = 0;
+    s.runTime = 0;
+    return s;
+  }
+
+  function newState(now) {
+    const s = {
+      v: SAVE_VERSION,
+      deeds: 0,
+      prestiges: 0,
+      totalEarned: 0, // across all runs (for deeds)
+      ach: {},
+      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0 },
+      lastSeen: now || 0,
+      settings: { muted: false },
+    };
+    return newRun(s);
+  }
+
+  function migrate(raw, now) {
+    if (!raw || typeof raw !== 'object') return newState(now);
+    const s = newState(now);
+    for (const k of Object.keys(s)) if (raw[k] !== undefined) s[k] = raw[k];
+    s.stats = Object.assign(newState(now).stats, raw.stats || {});
+    s.settings = Object.assign({ muted: false }, raw.settings || {});
+    s.lift = Object.assign({ level: 1, foreman: false, work: 0 }, raw.lift || {});
+    s.wh = Object.assign({ level: 1, foreman: false, work: 0 }, raw.wh || {});
+    s.shafts = (raw.shafts || []).map(x => Object.assign({ level: 1, stash: 0, foreman: false, work: 0 }, x));
+    s.v = SAVE_VERSION;
+    return s;
+  }
+
+  // --- Multipliers ---
+  function shopMult(s, kind) {
+    let m = 1;
+    for (const u of SHOP) if (u.kind === kind && s.shop[u.id]) m *= u.mult;
+    return m;
+  }
+  function deedMult(s) { return 1 + DEED_BONUS * s.deeds; }
+  function offlineCapHours(s) {
+    let h = 4;
+    for (const u of SHOP) if (u.kind === 'offline' && s.shop[u.id]) h = Math.max(h, u.hours);
+    return h;
+  }
+
+  function shaftRateS(s, i) { return shaftRate(i, s.shafts[i].level) * shopMult(s, 'mine'); }
+  function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift'); }
+  function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh'); }
+  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s); }
+  function totalMineRate(s) { let t = 0; for (let i = 0; i < s.shafts.length; i++) t += shaftRateS(s, i); return t; }
+
+  // Hand-dig value: grows with your mine so tapping stays relevant early.
+  function tapValue(s) {
+    const base = 1 + 0.05 * totalMineRate(s);
+    return base * shopMult(s, 'tap') * deedMult(s);
+  }
+
+  // Steady-state income (value/s) if every stage were running.
+  function potentialIncome(s) {
+    return Math.min(totalMineRate(s), liftRateS(s), whRateS(s)) * sellMult(s);
+  }
+  // Income from automated stages only (used for offline earnings).
+  function automatedIncome(s) {
+    let mine = 0;
+    for (let i = 0; i < s.shafts.length; i++) if (s.shafts[i].foreman) mine += shaftRateS(s, i);
+    const lift = s.lift.foreman ? liftRateS(s) : 0;
+    const wh = s.wh.foreman ? whRateS(s) : 0;
+    return Math.min(mine, lift, wh) * sellMult(s);
+  }
+  function bottleneck(s) {
+    const m = totalMineRate(s), l = liftRateS(s), w = whRateS(s);
+    const lo = Math.min(m, l, w);
+    if (lo === m) return 'mine';
+    if (lo === l) return 'lift';
+    return 'wh';
+  }
+
+  // --- Actions ---
+  const CYCLE = { shaft: 5, lift: 5, wh: 5 }; // seconds a manual tap keeps a stage working
+
+  function earn(s, amt) { s.cash += amt; s.runEarned += amt; s.totalEarned += amt; }
+
+  function tapDig(s) {
+    const v = tapValue(s);
+    earn(s, v);
+    s.stats.taps++;
+    s.digProgress = (s.digProgress + 1) % 10;
+    return v;
+  }
+  function kick(stage, cycle) { if (!stage.foreman && stage.work < 0.5) stage.work = cycle; }
+  function tapShaft(s, i) { if (s.shafts[i]) kick(s.shafts[i], CYCLE.shaft); }
+  function tapLift(s) { kick(s.lift, CYCLE.lift); }
+  function tapWh(s) { kick(s.wh, CYCLE.wh); }
+
+  function canOpenShaft(s) { return s.shafts.length < NSHAFTS && s.cash >= shaftUnlockCost(s.shafts.length); }
+  function openShaft(s) {
+    if (!canOpenShaft(s)) return false;
+    s.cash -= shaftUnlockCost(s.shafts.length);
+    s.shafts.push({ level: 1, stash: 0, foreman: false, work: 0 });
+    s.stats.bestShafts = Math.max(s.stats.bestShafts, s.shafts.length);
+    return true;
+  }
+  function upgradeCost(s, what, i) {
+    if (what === 'shaft') return shaftUpCost(i, s.shafts[i].level);
+    if (what === 'lift') return liftUpCost(s.lift.level);
+    return whUpCost(s.wh.level);
+  }
+  function multiCost(s, what, i, n) {
+    let L = what === 'shaft' ? s.shafts[i].level : what === 'lift' ? s.lift.level : s.wh.level;
+    let t = 0;
+    for (let k = 0; k < n; k++) {
+      t += what === 'shaft' ? shaftUpCost(i, L + k) : what === 'lift' ? liftUpCost(L + k) : whUpCost(L + k);
+    }
+    return t;
+  }
+  function maxAffordable(s, what, i) {
+    let L = what === 'shaft' ? s.shafts[i].level : what === 'lift' ? s.lift.level : s.wh.level;
+    let cash = s.cash, n = 0;
+    while (n < 1000) {
+      const c = what === 'shaft' ? shaftUpCost(i, L + n) : what === 'lift' ? liftUpCost(L + n) : whUpCost(L + n);
+      if (c > cash) break;
+      cash -= c; n++;
+    }
+    return n;
+  }
+  function upgrade(s, what, i, n) {
+    n = n || 1;
+    const c = multiCost(s, what, i, n);
+    if (c > s.cash) return false;
+    s.cash -= c;
+    if (what === 'shaft') s.shafts[i].level += n;
+    else if (what === 'lift') s.lift.level += n;
+    else s.wh.level += n;
+    return true;
+  }
+  function foremanCost(s, what, i) {
+    if (what === 'shaft') return shaftForemanCost(i);
+    if (what === 'lift') return LIFT_FOREMAN;
+    return WH_FOREMAN;
+  }
+  function hireForeman(s, what, i) {
+    const st = what === 'shaft' ? s.shafts[i] : what === 'lift' ? s.lift : s.wh;
+    if (!st || st.foreman) return false;
+    const c = foremanCost(s, what, i);
+    if (s.cash < c) return false;
+    s.cash -= c;
+    st.foreman = true;
+    return true;
+  }
+  function buyShop(s, id) {
+    const u = SHOP.find(x => x.id === id);
+    if (!u || s.shop[id] || s.shafts.length < u.at || s.cash < shopCost(u)) return false;
+    s.cash -= shopCost(u);
+    s.shop[id] = 1;
+    return true;
+  }
+  function startPurse(s) { return s.deeds > 0 ? 400 * deedMult(s) : 0; }
+  function canPrestige(s) { return s.shafts.length >= PRESTIGE_MIN_SHAFT && deedsFor(s.totalEarned) > s.deeds; }
+  function prestigeGain(s) { return Math.max(0, deedsFor(s.totalEarned) - s.deeds); }
+  function prestige(s) {
+    if (!canPrestige(s)) return 0;
+    const g = prestigeGain(s);
+    s.deeds += g;
+    s.prestiges++;
+    newRun(s);
+    s.cash = startPurse(s);
+    return g;
+  }
+
+  // --- Simulation step ---
+  // Flow: shafts → their stash → elevator → surface pile → warehouse → cash.
+  function step(s, dt) {
+    s.runTime += dt;
+    s.stats.playTime += dt;
+    const mineMult = shopMult(s, 'mine');
+    for (let i = 0; i < s.shafts.length; i++) {
+      const sh = s.shafts[i];
+      const working = sh.foreman || sh.work > 0;
+      if (working) sh.stash += shaftRate(i, sh.level) * mineMult * dt;
+      if (!sh.foreman && sh.work > 0) sh.work = Math.max(0, sh.work - dt);
+    }
+    const liftWorking = s.lift.foreman || s.lift.work > 0;
+    if (liftWorking) {
+      let cap = liftRateS(s) * dt;
+      // Elevator collects from the top shaft down.
+      for (let i = 0; i < s.shafts.length && cap > 0; i++) {
+        const take = Math.min(cap, s.shafts[i].stash);
+        s.shafts[i].stash -= take;
+        s.surface += take;
+        cap -= take;
+      }
+      if (!s.lift.foreman) s.lift.work = Math.max(0, s.lift.work - dt);
+    }
+    const whWorking = s.wh.foreman || s.wh.work > 0;
+    if (whWorking) {
+      const take = Math.min(whRateS(s) * dt, s.surface);
+      s.surface -= take;
+      earn(s, take * sellMult(s));
+      if (!s.wh.foreman) s.wh.work = Math.max(0, s.wh.work - dt);
+    }
+  }
+
+  // Offline: automated income × elapsed (capped). Returns {earned, seconds}.
+  function applyOffline(s, now) {
+    const away = Math.max(0, (now - (s.lastSeen || now)) / 1000);
+    s.lastSeen = now;
+    if (away < 60) return { earned: 0, seconds: away, capped: false };
+    const cap = offlineCapHours(s) * 3600;
+    const secs = Math.min(away, cap);
+    const inc = automatedIncome(s);
+    const earned = inc * secs;
+    if (earned > 0) { earn(s, earned); s.stats.offlineCollects++; }
+    else if (away >= 300 && s.shafts.length) return { earned: 0, seconds: secs, away, capped: false, noAuto: true };
+    return { earned, seconds: secs, away, capped: away > cap };
+  }
+
+  function checkAch(s) {
+    const got = [];
+    for (const a of ACH) if (!s.ach[a.id] && a.test(s)) { s.ach[a.id] = 1; got.push(a); }
+    return got;
+  }
+
+  // --- Number formatting ---
+  const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  function fmt(n) {
+    if (!isFinite(n)) return '∞';
+    if (n < 0) return '-' + fmt(-n);
+    if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : Math.floor(n).toString();
+    const e = Math.floor(Math.log10(n) / 3);
+    let suf;
+    if (e < SUFFIX.length) suf = SUFFIX[e];
+    else { const k = e - SUFFIX.length; suf = String.fromCharCode(97 + Math.floor(k / 26)) + String.fromCharCode(97 + (k % 26)); }
+    const v = n / Math.pow(1000, e);
+    const t = v >= 99.95 ? v.toFixed(0) : v >= 9.995 ? v.toFixed(1) : v.toFixed(2);
+    return t + suf;
+  }
+  function fmtTime(sec) {
+    sec = Math.floor(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60;
+    if (h) return h + 'h ' + m + 'm';
+    if (m) return m + 'm ' + s2 + 's';
+    return s2 + 's';
+  }
+
+  const api = {
+    SAVE_VERSION, BAL, shopCost, BIOMES, ORES, NSHAFTS, SHOP, ACH, MILESTONES, CYCLE, PRESTIGE_MIN_SHAFT, DEED_BONUS,
+    LIFT_FOREMAN, WH_FOREMAN,
+    scale, biomeOf, milestoneMult, nextMilestone,
+    shaftUnlockCost, shaftRate, shaftUpCost, shaftForemanCost, shaftWorkers,
+    liftRate, liftUpCost, whRate, whUpCost,
+    newState, newRun, migrate, shopMult, deedMult, offlineCapHours,
+    shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
+    tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
+    foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
+    step, applyOffline, checkAch, fmt, fmtTime,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.DM = api;
+})(typeof self !== 'undefined' ? self : this);

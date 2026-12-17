@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#120c08">
+<title>Deep Mine</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="view" aria-label="Mine"><div id="rows"></div></div>
+
+<header id="top">
+  <div class="money">
+    <div id="cash">0</div>
+    <div id="rate">0 /s</div>
+  </div>
+  <div id="limit" class="chip" title="Slowest stage"></div>
+  <div class="btns">
+    <button id="bBuy" class="tb" title="Buy amount">×1</button>
+    <button id="bShop" class="tb" title="Shop">🛒<span class="dot" id="shopDot"></span></button>
+    <button id="bAch" class="tb" title="Achievements">🏆</button>
+    <button id="bSell" class="tb" title="Sell the mine">📜</button>
+    <button id="bMute" class="tb" title="Sound">🔊</button>
+    <button id="bPause" class="tb" title="Pause">⏸</button>
+  </div>
+</header>
+
+<button id="jump" class="jump" title="Jump">⬇</button>
+<div id="toasts"></div>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="card">
+    <button class="close" id="mClose" aria-label="Close">✕</button>
+    <h2 id="mTitle"></h2>
+    <div id="mBody"></div>
+  </div>
+</div>
+
+<div id="paused" class="pausedOverlay hidden"><div><b>Paused</b><span>Tap to resume</span></div></div>
+
+<script src="engine.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

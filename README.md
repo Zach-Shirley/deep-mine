@@ -1,0 +1,17 @@
+# Deep Mine
+
+An idle mining game in the browser. Tap the rock to dig, open shafts that go ever deeper, and keep ore moving: miners fill each shaft's crate, the elevator carries ore to the surface, and the warehouse sells it. Any stage can become the bottleneck. Hire foremen to run stages on their own, buy shop upgrades, and sell the mine for deeds that boost every future mine.
+
+- 30 shafts across six biomes: Topsoil, Granite Deep, Crystal Caves, Magma Depths, Ancient Ruins, The Core
+- Offline earnings from automated stages (4h cap, raised by shop upgrades)
+- 25 achievements, level milestones, prestige ("Sell the Mine")
+- Works on phones (375×812 touch) and desktop. Keys: P pause, M mute.
+
+Play: https://zach-shirley.github.io/deep-mine/
+
+## Files
+- `engine.js`: all game rules and balance (shared by the page and the simulator)
+- `main.js`: rendering, input, UI, saving (`localStorage` key `deep-mine:save`)
+- `sim/sim.js`: simulated player used to measure the long arc. `node sim/sim.js [hours] [checkSeconds] [tapsPerSec] [activeMinutes]`
+
+All rights reserved; source is public to read.

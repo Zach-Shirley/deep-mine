@@ -5,7 +5,8 @@ An idle mining game in the browser. Tap the rock to dig, open shafts that go eve
 - 30 shafts across six biomes: Topsoil, Granite Deep, Crystal Caves, Magma Depths, Ancient Ruins, The Core
 - Offline earnings from automated stages (4h cap, raised by shop upgrades)
 - 18 relics (3 per biome, 5 tiers each) found by automated shafts; they survive selling the mine
-- 30 achievements, level milestones, prestige ("Sell the Mine")
+- 32 achievements, level milestones, prestige ("Sell the Mine")
+- Mine events during play: Ore Vein (cash burst), Lucky Lantern (a relic), Big Buyer (ore sells ×3 for 30 s)
 - Tap the "Limit" chip to see which stage is the bottleneck and jump to it
 - Works on phones (375×812 touch) and desktop. Keys: P pause, M mute.
 

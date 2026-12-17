@@ -101,3 +101,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 
 .float { position: absolute; z-index: 3; pointer-events: none; font-weight: 800; color: #ffe066; text-shadow: 0 2px 0 #000; font-size: 15px; animation: up 0.9s ease-out forwards; }
 @keyframes up { to { transform: translateY(-42px); opacity: 0; } }
+
+.evNav { position: fixed; left: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 4; border: 2px solid #ffe066; border-radius: 14px;
+  background: #3a2414; color: #ffe066; font-weight: 800; font-size: 13px; padding: 9px 12px; box-shadow: 0 3px 0 #0008; animation: bob .6s ease-in-out infinite alternate; max-width: calc(100vw - 90px); }

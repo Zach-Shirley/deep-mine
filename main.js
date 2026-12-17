@@ -176,6 +176,7 @@
     const open = el('button', 'open', dr); open.onclick = () => openNext();
     const dhint = el('div', 'hint hidden', dr); dhint.style.left = '50%'; dhint.style.top = '56px'; dhint.style.marginLeft = '-50px'; dhint.textContent = 'Tap the rock to dig!';
     digEls = { title, open, dhint, dr };
+    evEl = null; placeEvent();
     refreshUI(true);
   }
 
@@ -248,7 +249,8 @@
     $('cash').textContent = DM.fmt(s.cash);
     const inc = DM.potentialIncome(s);
     const idle = DM.automatedIncome(s);
-    $('rate').textContent = s.shafts.length ? '◆' + DM.fmt(inc) + '/s' + (idle < inc * 0.999 ? ' · idle ◆' + DM.fmt(idle) + '/s' : '') + (s.deeds ? ' · 📜' + s.deeds : '') : 'Tap the rock to dig';
+    const bst = s.boost && s.boost.t > 0 ? ' · 🔥×' + s.boost.mult + ' ' + Math.ceil(s.boost.t) + 's' : '';
+    $('rate').textContent = s.shafts.length ? '◆' + DM.fmt(inc) + '/s' + (idle < inc * 0.999 ? ' · idle ◆' + DM.fmt(idle) + '/s' : '') + (s.deeds ? ' · 📜' + s.deeds : '') + bst : 'Tap the rock to dig';
     const lim = $('limit');
     if (s.shafts.length) {
       const b = DM.bottleneck(s);
@@ -317,10 +319,14 @@
       const cx = ((k * 173 + at * 6) % (W + 120)) - 60, cy = sy + 66 + k * 22;
       rect(cx, cy, 44, 10, '#ffffffb0'); rect(cx + 10, cy - 8, 22, 10, '#ffffffb0');
     }
+    drawHills(sy, 0, W);
+  }
+  function drawHills(sy, xa, xb) {
+    const a16 = Math.floor(xa / 16) * 16, a12 = Math.floor(xa / 12) * 12;
     ctx.fillStyle = '#6d5a7a';
-    for (let x = 0; x < W; x += 16) { const h = 20 + Math.sin(x * 0.02) * 10 + Math.sin(x * 0.07) * 6; ctx.fillRect(x, sy + GROUND - h, 16, h); }
+    for (let x = a16; x < xb; x += 16) { const h = 20 + Math.sin(x * 0.02) * 10 + Math.sin(x * 0.07) * 6; ctx.fillRect(x, sy + GROUND - h, 16, h); }
     ctx.fillStyle = '#4c6b3a';
-    for (let x = 0; x < W; x += 12) { const h = 10 + Math.sin(x * 0.05 + 2) * 6; ctx.fillRect(x, sy + GROUND - h, 12, h); }
+    for (let x = a12; x < xb; x += 12) { const h = 10 + Math.sin(x * 0.05 + 2) * 6; ctx.fillRect(x, sy + GROUND - h, 12, h); }
   }
 
   function drawSurface(sy) {
@@ -526,15 +532,21 @@
       g.addColorStop(0, '#3b6fa8'); g.addColorStop(1, '#f0b77a');
       ctx.fillStyle = g; ctx.fillRect(0, -st, FW, GROUND);
       const n = s.shafts.length;
-      ctx.save(); ctx.translate(0, -st);
+      ctx.save(); ctx.translate(OX, -st); // same pattern origin as the column, so the rock lines up
       for (let i = -1; i <= n; i++) {
-        const y0 = i < 0 ? GROUND : rowY(i), h = i < 0 ? SURF - GROUND : i === n ? DIG : ROW;
+        const y0 = i < 0 ? GROUND : rowY(i), h = i < 0 ? SURF - GROUND : i === n ? DIG + 160 : ROW;
         ctx.fillStyle = tiles[DM.biomeOf(Math.max(0, Math.min(DM.NSHAFTS - 1, i)))];
-        ctx.fillRect(0, y0, FW, h);
+        ctx.fillRect(-OX, y0, FW, h);
       }
       ctx.restore();
-      ctx.fillStyle = '#0000004d'; ctx.fillRect(0, 0, OX, H); ctx.fillRect(OX + W, 0, FW - OX - W, H);
-      rect(0, GROUND - st, FW, 8, '#5fa83f');
+      ctx.save(); ctx.translate(OX, 0); drawHills(-st, -OX, FW - OX); ctx.restore();
+      rect(0, GROUND - st, FW, 8, '#5fa83f'); rect(0, GROUND - st + 8, FW, 4, '#3f7a2a');
+      ctx.fillStyle = '#0000004d'; ctx.fillRect(0, GROUND - st + 12, OX, H); ctx.fillRect(OX + W, GROUND - st + 12, FW - OX - W, H);
+      // column edge shadows
+      const eg = ctx.createLinearGradient(OX - 14, 0, OX, 0); eg.addColorStop(0, '#0000'); eg.addColorStop(1, '#0006');
+      ctx.fillStyle = eg; ctx.fillRect(OX - 14, Math.max(0, GROUND - st + 12), 14, H);
+      const eg2 = ctx.createLinearGradient(OX + W, 0, OX + W + 14, 0); eg2.addColorStop(0, '#0006'); eg2.addColorStop(1, '#0000');
+      ctx.fillStyle = eg2; ctx.fillRect(OX + W, Math.max(0, GROUND - st + 12), 14, H);
       ctx.translate(OX, 0);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     }
@@ -551,8 +563,95 @@
     drawLiftShaft(GROUND + 12 - st, (n ? rowY(n - 1) + ROW : GROUND + 40) - st);
     if (st < SURF) { rect(LIFT_X, GROUND - st, LIFT_W, 12, '#140d08'); }
     drawCabin(liftCabinY() - st);
+    drawEvent(st);
     // particles
     for (const p of particles) { ctx.globalAlpha = Math.min(1, p.life * 2); rect(p.x, p.y - st, p.sz, p.sz, p.c); }
+    ctx.globalAlpha = 1;
+  }
+
+
+  // ---------- Mine events ----------
+  let ev = null, evEl = null, evWait = 50 + Math.random() * 40;
+  function visibleShafts() {
+    const st = view.scrollTop, out = [];
+    for (let i = 0; i < s.shafts.length; i++) { const y = rowY(i) - st; if (y > 40 && y + ROW < H - 20) out.push(i); }
+    return out;
+  }
+  function spawnEvent() {
+    const n = s.shafts.length;
+    if (!n) return;
+    const vis = visibleShafts();
+    const pickShaft = () => (vis.length ? vis[Math.floor(Math.random() * vis.length)] : Math.floor(Math.random() * n));
+    const r = Math.random();
+    const anyAuto = s.shafts.some(x => x.foreman);
+    if (r < 0.28 && s.wh.foreman) ev = { type: 'buyer', t: DM.EVENTS.buyer.life };
+    else if (r < 0.43 && anyAuto) ev = { type: 'lantern', shaft: pickShaft(), t: DM.EVENTS.lantern.life };
+    else ev = { type: 'vein', shaft: pickShaft(), t: DM.EVENTS.vein.life };
+    ev.x = 70 + Math.random() * Math.max(40, W - TUN_X - 200);
+    placeEvent();
+    tone(1320, 0.12, 'sine', 0.04); setTimeout(() => tone(1760, 0.14, 'sine', 0.04), 90);
+  }
+  function evWorld() {
+    if (!ev) return null;
+    if (ev.type === 'buyer') return { x: Math.round(W * 0.42) - 34, y: GROUND - 58, w: 76, h: 58 };
+    return { x: TUN_X + ev.x, y: rowY(ev.shaft) + TUN_TOP + 4, w: 56, h: 56 };
+  }
+  function placeEvent() {
+    if (evEl) { evEl.remove(); evEl = null; }
+    const nav = $('evNav'); if (nav) nav.remove();
+    if (ev && ev.shaft != null && ev.shaft >= s.shafts.length) ev = null;
+    if (!ev) return;
+    const p = evWorld();
+    evEl = el('button', 'tapzone evzone', rowsEl);
+    evEl.setAttribute('aria-label', DM.EVENTS[ev.type].name);
+    Object.assign(evEl.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px', zIndex: 2 });
+    evEl.onclick = e => { e.stopPropagation(); catchEv(e); };
+    const b = el('button', 'evNav', document.body); b.id = 'evNav';
+    b.textContent = '✨ ' + DM.EVENTS[ev.type].name + (ev.type === 'buyer' ? ' at the surface' : ' · shaft ' + (ev.shaft + 1));
+    b.onclick = () => { const q = evWorld(); view.scrollTo({ top: Math.max(0, q.y - H / 2), behavior: 'smooth' }); };
+  }
+  function catchEv(e) {
+    if (!ev) return;
+    const res = DM.catchEvent(s, ev);
+    const p = evWorld();
+    for (let k = 0; k < 18; k++) particles.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 280, life: 0.9, c: k % 2 ? '#ffe066' : '#fff6c0', sz: 4 });
+    sfx.big();
+    if (res.cash) { pop(e, '+◆' + DM.fmt(res.cash)); toast('⛏ <b>Ore Vein!</b> +◆' + DM.fmt(res.cash)); }
+    if (res.relic) relicFound(res.relic);
+    if (res.boost) toast('🐴 <b>Big Buyer!</b> Ore sells ×3 for 30 seconds.');
+    ev = null; placeEvent(); afterBuy();
+  }
+  function tickEvent(dt) {
+    if (ev) { ev.t -= dt; if (ev.t <= 0) { ev = null; placeEvent(); } return; }
+    if (!s.shafts.length || s.runEarned < 100) return;
+    evWait -= dt;
+    if (evWait <= 0) { evWait = 90 + Math.random() * 120; spawnEvent(); }
+  }
+  function drawEvent(st) {
+    if (!ev) return;
+    const p = evWorld(), x = p.x, y = p.y - st;
+    if (y > H || y + p.h < 0) return;
+    const fade = ev.t < 3 ? (Math.sin(at * 20) > 0 ? 1 : 0.35) : 1;
+    ctx.globalAlpha = fade;
+    if (ev.type === 'vein') {
+      const c = DM.ORES[ev.shaft][1];
+      rect(x + 8, y + 18, 40, 26, shade(DM.BIOMES[DM.biomeOf(ev.shaft)].rock2, 10));
+      for (let k = 0; k < 6; k++) rect(x + 12 + (k % 3) * 11, y + 20 + Math.floor(k / 3) * 11, 8, 8, k % 2 ? c : '#ffe066');
+    } else if (ev.type === 'lantern') {
+      const b = Math.sin(at * 3) * 4;
+      ctx.globalAlpha = fade * 0.25; rect(x - 4, y + 2 + b, 64, 52, '#ffd27a'); ctx.globalAlpha = fade;
+      rect(x + 24, y + 6 + b, 8, 4, '#3a2a1a'); rect(x + 18, y + 10 + b, 20, 26, '#7a5a2a'); rect(x + 21, y + 13 + b, 14, 20, '#ffe066'); rect(x + 18, y + 36 + b, 20, 4, '#3a2a1a');
+    } else {
+      // buyer wagon
+      const by = y + p.h;
+      rect(x + 18, by - 30, 50, 20, '#8a5a2a'); rect(x + 18, by - 34, 50, 4, '#5a3416');
+      rect(x + 22, by - 10, 10, 10, '#222'); rect(x + 54, by - 10, 10, 10, '#222');
+      rect(x + 2, by - 26, 16, 14, '#b07a4a'); rect(x - 4, by - 32, 10, 10, '#b07a4a'); rect(x + 4, by - 12, 4, 12, '#6a4a2a'); rect(x + 12, by - 12, 4, 12, '#6a4a2a');
+      rect(x + 60, by - 58, 3, 28, '#5a3416'); rect(x + 63, by - 58, 18, 12, Math.sin(at * 6) > 0 ? '#ffd23f' : '#ffb000');
+      ctx.fillStyle = '#2a1a0e'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'left'; ctx.fillText('×3', x + 65, by - 49);
+    }
+    // sparkles
+    for (let k = 0; k < 3; k++) { const a = at * 3 + k * 2.1; rect(x + p.w / 2 + Math.cos(a) * 26, y + p.h / 2 + Math.sin(a) * 20, 4, 4, '#fff6c0'); }
     ctx.globalAlpha = 1;
   }
 
@@ -569,6 +668,7 @@
         const p = particles[k]; p.life -= dt; p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.life <= 0) particles.splice(k, 1);
       }
+      tickEvent(dt);
       saveT += dt;
       if (saveT > 5) { saveT = 0; save(); for (const a of DM.checkAch(s)) { toast('🏆 <b>' + a.name + '</b> — ' + a.desc); sfx.big(); } }
     }
@@ -747,5 +847,5 @@
   showOffline(offlineInfo);
 
   // Test hook
-  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf };
+  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf, spawnEvent, get ev() { return ev; } };
 })();

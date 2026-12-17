@@ -138,6 +138,32 @@
     return got;
   }
 
+
+  // --- Mine events (active play only; spawned by the page, never offline) ---
+  // vein: instant cash worth 2 minutes of full income. lantern: a guaranteed relic find in that biome.
+  // buyer: a big buyer pays ×3 for ore for 30 s.
+  const EVENTS = {
+    vein: { name: 'Ore Vein', life: 14 },
+    lantern: { name: 'Lucky Lantern', life: 12 },
+    buyer: { name: 'Big Buyer', life: 15 },
+  };
+  function catchEvent(s, ev, rnd) {
+    s.stats.events = (s.stats.events || 0) + 1;
+    if (ev.type === 'vein') {
+      const v = Math.max(potentialIncome(s) * 120, tapValue(s) * 30);
+      earn(s, v);
+      return { cash: v };
+    }
+    if (ev.type === 'lantern') {
+      const b = biomeOf(ev.shaft);
+      const g = grantRelic(s, b, rnd);
+      if (g) return { relic: g };
+      const v = potentialIncome(s) * 180; earn(s, v); return { cash: v };
+    }
+    s.boost = { t: 30, mult: 3 };
+    return { boost: 3 };
+  }
+
   // --- Prestige: sell the mine for deeds. Each deed: +10% everything, forever. ---
   const DEED_BONUS = 0.10;
   function deedsFor(totalEarned) { const x = Math.log10(Math.max(1, totalEarned)) - BAL.DEED_LOG0; return x <= 0 ? 0 : Math.floor(BAL.DEED_K * x * x); }
@@ -174,6 +200,8 @@
     { id: 'relic9', name: 'Curator', desc: 'Own 9 different relics', test: s => Object.keys(s.relics).length >= 9 },
     { id: 'relic18', name: 'Museum of the Deep', desc: 'Own all 18 relics', test: s => Object.keys(s.relics).length >= 18 },
     { id: 'relicmax', name: 'Polished', desc: 'Raise a relic to tier 5', test: s => Object.keys(s.relics).some(k => s.relics[k] >= RELIC_MAX) },
+    { id: 'events10', name: 'Opportunist', desc: 'Catch 10 mine events', test: s => (s.stats.events || 0) >= 10 },
+    { id: 'events50', name: 'Eagle Eye', desc: 'Catch 50 mine events', test: s => (s.stats.events || 0) >= 50 },
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
 
@@ -202,7 +230,7 @@
       prestiges: 0,
       totalEarned: 0, // across all runs (for deeds)
       ach: {},
-      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0 },
+      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0 },
       relics: {},
       lastSeen: now || 0,
       settings: { muted: false },
@@ -239,7 +267,8 @@
   function shaftRateS(s, i) { return shaftRate(i, s.shafts[i].level) * shopMult(s, 'mine'); }
   function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift'); }
   function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh'); }
-  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s); }
+  function boostMult(s) { return s.boost && s.boost.t > 0 ? s.boost.mult : 1; }
+  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s) * boostMult(s); }
   function totalMineRate(s) { let t = 0; for (let i = 0; i < s.shafts.length; i++) t += shaftRateS(s, i); return t; }
 
   // Hand-dig value: grows with your mine so tapping stays relevant early.
@@ -364,6 +393,7 @@
   // Flow: shafts → their stash → elevator → surface pile → warehouse → cash.
   function step(s, dt, rnd) {
     s.runTime += dt;
+    if (s.boost && s.boost.t > 0) s.boost.t = Math.max(0, s.boost.t - dt);
     s.stats.playTime += dt;
     const mineMult = shopMult(s, 'mine');
     for (let i = 0; i < s.shafts.length; i++) {
@@ -452,7 +482,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, fmt, fmtTime,
+    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, fmt, fmtTime,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DM = api;

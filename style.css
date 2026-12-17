@@ -124,3 +124,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .ctBtns { display: flex; gap: 8px; margin: 10px 0; }
 .ctBtns button { flex: 1; }
 .ghost { border: 2px solid #6a5040; background: transparent; color: #e8dcc8; border-radius: 12px; padding: 10px; font-weight: 800; }
+
+/* phones: toasts sit below the Limit chip instead of over the top bar */
+@media (max-width: 420px) { #toasts { top: calc(98px + env(safe-area-inset-top)); } }

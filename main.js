@@ -17,7 +17,7 @@
   // ---------- State ----------
   let s = load();
   let paused = false;
-  let buyMode = 1; // 1, 10, 'max'
+  let buyMode = [1, 10, 'max'].includes(s.settings.buy) ? s.settings.buy : 1; // 1, 10, 'max' (kept in the save)
   let at = 0; // animation clock
   const MAXW = 640;
   let W = innerWidth, H = innerHeight, dpr = 1, OX = 0, FW = innerWidth;
@@ -214,6 +214,7 @@
         floatText(p.x + 20, p.y - 10, '★ Lv ' + after + ' · speed ×' + (Math.round(mult * 100) / 100), '#ffe066', true);
         sfx.ms();
       } else sfx.buy();
+      if (!s.settings.tipMs) { s.settings.tipMs = 1; toast('<b>★10</b> on a button marks a milestone: at that level the stage works <b>twice as fast</b> (elevator and warehouse ×1.5).'); }
       afterBuy();
     } else sfx.no();
   }
@@ -298,7 +299,7 @@
     const inc = DM.potentialIncome(s);
     const idle = DM.automatedIncome(s);
     const bst = s.boost && s.boost.t > 0 ? ' · 🔥×' + s.boost.mult + ' ' + Math.ceil(s.boost.t) + 's' : '';
-    $('rate').textContent = s.shafts.length ? '◆' + DM.fmt(inc) + '/s' + (idle < inc * 0.999 ? ' · idle ◆' + DM.fmt(idle) + '/s' : '') + (s.deeds ? ' · 📜' + s.deeds : '') + bst : 'Tap the rock to dig';
+    $('rate').textContent = s.shafts.length ? '◆' + DM.fmt(inc) + '/s' + (idle < inc * 0.999 ? ' · idle ◆' + DM.fmt(idle) + '/s' : '') + (s.deeds && W > 420 ? ' · 📜' + s.deeds : '') + bst : 'Tap the rock to dig';
     const lim = $('limit');
     if (s.shafts.length) {
       const b = DM.bottleneck(s);
@@ -345,7 +346,8 @@
     digEls.dhint.classList.toggle('hidden', !(n === 0 && s.cash < 10));
     digEls.dhint.textContent = n === 0 && s.cash < 10 ? 'Tap the rock to dig!' : '';
     let step = '';
-    if (sh0 && !sh0.foreman && sh0.work <= 0 && sh0.stash < 5 && s.surface < 5 && s.runEarned < 200) step = 'shaft';
+    if (s.prestiges > 0) {} // veterans don't need the tutorial again
+    else if (sh0 && !sh0.foreman && sh0.work <= 0 && sh0.stash < 5 && s.surface < 5 && s.runEarned < 200) step = 'shaft';
     else if (sh0 && !s.lift.foreman && s.lift.work <= 0 && sh0.stash > 0.5 && s.runEarned < 400) step = 'lift';
     else if (sh0 && !s.wh.foreman && s.wh.work <= 0 && s.surface > 0.5 && s.runEarned < 400) step = 'wh';
     if (rowEls[0]) rowEls[0].hint.classList.toggle('hidden', step !== 'shaft');
@@ -779,15 +781,16 @@
     requestAnimationFrame(frame);
   }
 
+  // ⬇ goes to the dig face, ⬆ back to the surface; hidden when the whole mine fits on screen
+  function jumpDown() { const maxS = view.scrollHeight - view.clientHeight; return view.scrollTop < maxS / 2; }
   function updateJump() {
     const j = $('jump');
-    const atBottom = view.scrollTop + H > digY() + 40;
-    j.textContent = atBottom ? '⬆' : '⬇';
-    j.style.display = s.shafts.length >= 2 ? '' : 'none';
+    const maxS = view.scrollHeight - view.clientHeight;
+    j.textContent = jumpDown() ? '⬇' : '⬆';
+    j.style.display = maxS > 120 ? '' : 'none';
   }
   $('jump').onclick = () => {
-    const atBottom = view.scrollTop + H > digY() + 40;
-    view.scrollTo({ top: atBottom ? 0 : digY() + DIG - H + 40, behavior: 'smooth' });
+    view.scrollTo({ top: jumpDown() ? view.scrollHeight - view.clientHeight : 0, behavior: 'smooth' });
   };
 
   // ---------- Panels ----------
@@ -830,7 +833,7 @@
     let h = '<p class="p">💎 Relics: ' + kinds + ' of ' + DM.RELIC_LIST.length + ' found · ' + DM.relicTiers(s) + ' of ' + (DM.RELIC_LIST.length * DM.RELIC_MAX) + ' tiers · ore sells ×' + DM.relicMult(s).toFixed(2) + '. Shafts with a foreman turn them up now and then; repeat finds raise the tier. Relics stay when you sell the mine.</p><div class="ach">';
     for (const r of DM.RELIC_LIST) {
       const t = s.relics[r.id] || 0, B = DM.BIOMES[r.biome];
-      h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + B.name) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
+      h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + (s.stats.bestShafts > r.biome * 5 ? B.name : 'Deeper down')) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
     }
     return h + '</div>';
   }
@@ -865,7 +868,7 @@
   function showSell() { modalKind = 'sell'; sellArmed = false; openModal('Sell the Mine', sellHtml()); }
   function doSell(b) {
     if (!DM.canPrestige(s)) { sfx.no(); return; }
-    if (!sellArmed) { sellArmed = true; b.textContent = 'Tap again to confirm'; return; }
+    if (!sellArmed) { sellArmed = true; b.textContent = 'Tap again to sell for ' + DM.prestigeGain(s) + ' deeds'; return; }
     const g = DM.prestige(s);
     sfx.big(); save();
     view.scrollTop = 0;
@@ -948,7 +951,7 @@
     view.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
   });
 
-  $('bBuy').onclick = () => { buyMode = buyMode === 1 ? 10 : buyMode === 10 ? 'max' : 1; refreshUI(true); };
+  $('bBuy').onclick = () => { buyMode = buyMode === 1 ? 10 : buyMode === 10 ? 'max' : 1; s.settings.buy = buyMode; refreshUI(true); };
   $('bMute').onclick = () => { s.settings.muted = !s.settings.muted; if (s.settings.muted && actx) actx.suspend(); save(); refreshUI(true); };
   function setPause(p) {
     paused = p;

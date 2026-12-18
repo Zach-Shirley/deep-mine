@@ -79,7 +79,8 @@
   // ---------- Canvas & textures ----------
   const cv = $('scene'), ctx = cv.getContext('2d');
   const view = $('view'), rowsEl = $('rows');
-  const tiles = DM.BIOMES.map(makeTile);
+  const frost = () => s.site === 1;
+  let tiles = DM.BIOMES.map(makeTile);
 
   function hash(x, y) { let h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967296; }
   function makeTile(b, bi) {
@@ -98,6 +99,15 @@
     for (let k = 0; k < 4; k++) { const x = Math.floor(hash(k, bi) * 12) * U, y = Math.floor(hash(bi, k + 9) * 12) * U; g.fillRect(x, y, U * 2, 4); }
     // each biome's rock has its own grain
     const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    if (frost()) {
+      // Frostpeak: frost flecks everywhere, ice cracks, then a touch per band
+      for (let k = 0; k < 20; k++) R(Math.floor(hash(k, 19 + bi) * 94), Math.floor(hash(19 + bi, k) * 94), 2, 2, '#e8f6ff');
+      for (let k = 0; k < 3; k++) { let x = Math.floor(hash(k, 3 + bi) * 90), y = Math.floor(hash(3 + bi, k) * 80); for (let j = 0; j < 5; j++) { R(x, y, 2, 4, '#dff2ffaa'); x += 2; y += 4; } }
+      if (bi === 3) for (let k = 0; k < 6; k++) R(Math.floor(hash(k, 88) * 90), Math.floor(hash(88, k) * 90), 6, 4, '#ff9a6a');
+      if (bi === 4) for (let k = 0; k < 3; k++) { const x = 6 + k * 30, y = 10 + k * 28; R(x, y, 14, 4, '#f2e8d0'); R(x + 12, y - 4, 4, 4, '#f2e8d0'); }
+      if (bi === 6) for (let k = 0; k < 10; k++) R(Math.floor(hash(k, 66) * 94), Math.floor(hash(66, k) * 94), 2, 2, k % 2 ? '#7dff9a' : '#c77dff');
+      return ctx.createPattern(c, 'repeat');
+    }
     if (bi === 0) for (let k = 0; k < 10; k++) R(Math.floor(hash(k, 31) * 92), Math.floor(hash(31, k) * 92), 4, 4, k % 3 ? '#8a6a4a' : '#4a3018'); // pebbles
     if (bi === 1) { // granite: strata bands and pale flecks
       for (let y = 10; y < 96; y += 32) R(0, y, 96, 3, b.dark);
@@ -391,8 +401,9 @@
 
   function drawSky(sy) {
     const g = ctx.createLinearGradient(0, sy, 0, sy + GROUND);
-    g.addColorStop(0, '#3b6fa8'); g.addColorStop(1, '#f0b77a');
+    g.addColorStop(0, frost() ? '#6f95c8' : '#3b6fa8'); g.addColorStop(1, frost() ? '#f4dff0' : '#f0b77a');
     ctx.fillStyle = g; ctx.fillRect(0, sy, W, GROUND);
+    if (frost()) for (let k = 0; k < 24; k++) { const fx = (hash(k, 7) * W + Math.sin(at * 0.7 + k) * 12 + W) % W, fyy = sy + 56 + ((at * 18 + hash(7, k) * 200) % (GROUND - 56)); rect(fx, fyy, 2, 2, '#ffffff'); }
     // sun + clouds + far hills
     rect(W * 0.62, sy + 74, 28, 28, '#ffe6a0');
     for (let k = 0; k < 3; k++) {
@@ -403,9 +414,9 @@
   }
   function drawHills(sy, xa, xb) {
     const a16 = Math.floor(xa / 16) * 16, a12 = Math.floor(xa / 12) * 12;
-    ctx.fillStyle = '#6d5a7a';
+    ctx.fillStyle = frost() ? '#9fb0cc' : '#6d5a7a';
     for (let x = a16; x < xb; x += 16) { const h = 20 + Math.sin(x * 0.02) * 10 + Math.sin(x * 0.07) * 6; ctx.fillRect(x, sy + GROUND - h, 16, h); }
-    ctx.fillStyle = '#4c6b3a';
+    ctx.fillStyle = frost() ? '#e8f0fa' : '#4c6b3a';
     for (let x = a12; x < xb; x += 12) { const h = 10 + Math.sin(x * 0.05 + 2) * 6; ctx.fillRect(x, sy + GROUND - h, 12, h); }
   }
 
@@ -413,7 +424,7 @@
     drawSky(sy);
     // ground slab
     ctx.fillStyle = tiles[0]; ctx.save(); ctx.translate(0, sy); ctx.fillRect(0, GROUND, W, SURF - GROUND); ctx.restore();
-    rect(0, sy + GROUND, W, 8, '#5fa83f'); rect(0, sy + GROUND + 8, W, 4, '#3f7a2a');
+    rect(0, sy + GROUND, W, 8, frost() ? '#f4f8ff' : '#5fa83f'); rect(0, sy + GROUND + 8, W, 4, frost() ? '#b8cce0' : '#3f7a2a');
     // headframe over elevator
     const hx = LIFT_X, hy = sy + GROUND;
     rect(hx - 4, hy - 110, 6, 110, '#7a4a22'); rect(hx + LIFT_W - 2, hy - 110, 6, 110, '#7a4a22');
@@ -535,8 +546,9 @@
     // back-wall texture
     for (let x = x0; x < x1; x += 16) rect(x + ((i * 7 + x) % 5), ty + 8 + ((x * 3) % 20), 6, 4, shade(B.dark, 18));
     // supports / pillars, one style per biome
-    const lc = LAMP[b];
-    for (let x = x0 + 50; x < x1 - 30; x += 74) {
+    const lc = frost() ? FLAMP[b] : LAMP[b];
+    if (frost()) drawFrostRow(i, b, sy, ty, fy, x0, x1, lc);
+    else for (let x = x0 + 50; x < x1 - 30; x += 74) {
       if (b === 6) { rect(x, ty, 6, fy - ty, '#cfc4ff'); rect(x - 3, ty, 12, 4, '#efe8ff'); ctx.globalAlpha = 0.25; rect(x - 4, ty, 14, fy - ty, '#c77dff'); ctx.globalAlpha = 1; }
       else if (b === 5) { rect(x, ty, 8, fy - ty, '#26323e'); rect(x - 2, ty, 12, 5, '#3a4a5a'); for (let yy = ty + 12; yy < fy - 6; yy += 14) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(at * 4 - yy * 0.2 + i); rect(x + 2, yy, 4, 4, '#5ff2e0'); } ctx.globalAlpha = 1; }
       else if (b === 4) { rect(x, ty, 12, fy - ty, '#a89a6a'); rect(x - 3, ty, 18, 6, '#c8b880'); rect(x - 3, fy - 6, 18, 6, '#c8b880'); rect(x + 4, ty + 22, 4, 4, '#e8c45a'); }
@@ -550,13 +562,14 @@
       if (b === 4) { rect(x + 14, ty + 18, 4, 10, '#5a3416'); rect(x + 13, ty + 12 - fl * 2, 6, 6, '#ff9a2a'); rect(x + 14, ty + 10 - fl * 3, 4, 4, '#ffe08a'); }
       else rect(x + 1, ty + 6, 4, 5, shade(lc, 20));
     }
-    // biome decor
-    if (b === 0) {
+    // biome decor (Home Valley; Frostpeak's lives in drawFrostRow)
+    if (frost()) { /* drawn above */ }
+    else if (b === 0) {
       // roots hang from the ceiling, thinning out as you go down; the odd worm in the floor
       for (let x = x0 + 20; x < x1; x += 40 + i * 8) { rect(x, ty, 2, 8 + (x % 9) - i, '#4a3018'); rect(x + 2, ty + 6 + (x % 5), 4, 2, '#4a3018'); }
       const wx = x0 + 120 + ((i * 53) % 160) + Math.sin(at * 1.5 + i) * 8; if (wx < x1 - 30) { rect(wx, fy + 1, 10, 3, '#d98a8a'); rect(wx + 10, fy, 3, 3, '#c07070'); }
     }
-    if (b === 1) {
+    if (!frost() && b === 1) {
       // granite: stalactites and slow water drips into puddles
       for (let x = x0 + 34; x < x1 - 20; x += 58) { const h = 6 + ((x * 7 + i * 13) % 10); rect(x, ty, 8, h - 4, '#5a5f66'); rect(x + 2, ty + h - 4, 4, 4, '#6c727a'); }
       for (let k = 0; k < 2; k++) {
@@ -567,20 +580,20 @@
         if (p >= 0.75) { const r = (p - 0.75) * 40; rect(dx - 2 - r, fy - 3, 3, 2, '#9fd4ff'); rect(dx + 2 + r, fy - 3, 3, 2, '#9fd4ff'); }
       }
     }
-    if (b === 2) {
+    if (!frost() && b === 2) {
       // crystal caves: violet wash, ceiling and floor clusters, floating glow motes
       ctx.globalAlpha = 0.12; rect(x0, ty, x1 - x0, fy - ty, '#b98cff'); ctx.globalAlpha = 1;
       for (let x = x0 + 30; x < x1 - 20; x += 46) { const c = DM.ORES[10 + (x % 5)][1]; ctx.globalAlpha = 0.85 + Math.sin(at * 2 + x) * 0.15; rect(x, ty, 6, 10, c); rect(x + 6, ty, 4, 6, c); rect(x - 4, ty, 4, 5, c); ctx.globalAlpha = 1; }
       for (let x = x0 + 70; x < x1 - 40; x += 92) { const c = DM.ORES[11 + ((x + i) % 4)][1]; rect(x, fy - 12, 5, 12, c); rect(x + 5, fy - 8, 4, 8, shade(c, 30)); rect(x - 4, fy - 6, 4, 6, shade(c, -20)); }
       for (let k = 0; k < 5; k++) { const mx = x0 + 20 + hash(k, i) * (x1 - x0 - 40) + Math.sin(at * 0.7 + k) * 10, my = ty + 14 + hash(i, k) * (fy - ty - 30) + Math.cos(at * 0.9 + k * 2) * 6; ctx.globalAlpha = 0.4 + 0.4 * Math.sin(at * 2 + k); rect(mx, my, 3, 3, '#efe2ff'); ctx.globalAlpha = 1; }
     }
-    if (b === 3) {
+    if (!frost() && b === 3) {
       // magma: red heat, lava seams top and bottom, rising embers
       ctx.globalAlpha = 0.14 + 0.04 * Math.sin(at * 1.3 + i); rect(x0, ty, x1 - x0, fy - ty, '#ff3a1a'); ctx.globalAlpha = 1;
       for (let x = x0 + 10; x < x1; x += 60) { const g = 0.6 + Math.sin(at * 3 + x) * 0.4; ctx.globalAlpha = g; rect(x, sy + ROW - 8, 30, 4, '#ff7a2a'); rect(x + 8, sy + 4, 4, 14, '#ff5a1a'); ctx.globalAlpha = 1; }
       for (let k = 0; k < 7; k++) { const per = 2.5 + hash(k, i) * 2, p = ((at + k * 0.9) % per) / per, ex = x0 + 20 + hash(i, k) * (x1 - x0 - 40) + Math.sin(at * 2 + k) * 6; ctx.globalAlpha = 1 - p; rect(ex, fy - 4 - p * (fy - ty - 8), 3, 3, p < 0.5 ? '#ffc24a' : '#ff6a2a'); ctx.globalAlpha = 1; }
     }
-    if (b === 6) {
+    if (!frost() && b === 6) {
       // Starfall Hollow: a night sky inside the rock, twinkling stars, drifting meteor shards
       for (let k = 0; k < 14; k++) {
         const sx = x0 + 10 + hash(k, i * 7) * (x1 - x0 - 40), syy = ty + 4 + hash(i, k * 3) * (fy - ty - 30);
@@ -592,7 +605,7 @@
       rect(mx, ty + 10 + (i % 3) * 6, 6, 2, '#fff3b0'); rect(mx - 10, ty + 10 + (i % 3) * 6, 10, 2, '#c77dff88');
       for (let k = 0; k < 3; k++) { const fx = x0 + 60 + k * 130 + Math.sin(at + k) * 6; if (fx < x1 - 40) rect(fx, sy + 6 + Math.cos(at * 0.8 + k) * 3, 12, 8, '#30244f'); }
     }
-    if (b === 5) {
+    if (!frost() && b === 5) {
       // the core: cyan glow, floor grating, energy pulses racing along the walls
       ctx.globalAlpha = 0.1 + 0.05 * Math.sin(at * 2 + i); rect(x0, ty, x1 - x0, fy - ty, '#5ff2e0'); ctx.globalAlpha = 1;
       for (let x = 0; x < W; x += 34) { ctx.globalAlpha = 0.4 + Math.sin(at * 2.5 + x * 0.1 + i) * 0.3; rect(x, sy + 4 + (x % 3) * 4, 18, 2, '#5ff2e0'); ctx.globalAlpha = 1; }
@@ -600,7 +613,7 @@
       const px1 = x0 + ((at * 160 + i * 71) % (x1 - x0)); rect(px1, ty + 2, 14, 2, '#dffffb'); rect(px1 - 14, ty + 2, 14, 2, '#5ff2e088');
       for (let k = 0; k < 2; k++) { const ox = x0 + 100 + k * 170 + Math.sin(at * 1.2 + k + i) * 14; if (ox < x1 - 40) { const r = 3 + Math.sin(at * 3 + k) * 1.5; ctx.globalAlpha = 0.35; rect(ox - r * 2, ty + 24 - r * 2, r * 4 + 4, r * 4 + 4, '#5ff2e0'); ctx.globalAlpha = 1; rect(ox - r, ty + 24 - r, r * 2 + 4, r * 2 + 4, '#dffffb'); } }
     }
-    if (b === 4) {
+    if (!frost() && b === 4) {
       // ruins: carved glyph panels on the back wall, a gold sheen, a broken statue head now and then
       ctx.globalAlpha = 0.08; rect(x0, ty, x1 - x0, fy - ty, '#e8c45a'); ctx.globalAlpha = 1;
       for (let x = x0 + 22; x < x1 - 40; x += 74) {
@@ -640,6 +653,29 @@
     }
     if (sh.foreman) drawForeman(x0 + 32 + 6, fy - 0);
     else if (!working) { ctx.fillStyle = '#fff8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'left'; ctx.fillText('z z', homeX + 6, fy - 36 - Math.sin(at * 2) * 3); }
+  }
+  // Frostpeak tunnels: ice pillars, icicles, snow drifts, and one living detail per band.
+  const FLAMP = ['#eaf6ff', '#bfe9ff', '#7ff0ff', '#ffb08a', '#fff0d0', '#9ff6ff', '#7dff9a'];
+  function drawFrostRow(i, b, sy, ty, fy, x0, x1, lc) {
+    ctx.globalAlpha = 0.1; rect(x0, ty, x1 - x0, fy - ty, '#cfeaff'); ctx.globalAlpha = 1;
+    if (b === 6) { // aurora ribbons across the roof
+      for (let x = x0; x < x1; x += 8) { const yy = ty + 10 + Math.sin(at * 0.8 + x * 0.03 + i) * 6; ctx.globalAlpha = 0.35 + 0.2 * Math.sin(at + x * 0.05); rect(x, yy, 8, 4, '#7dff9a'); rect(x, yy + 5, 8, 3, '#c77dff'); } ctx.globalAlpha = 1;
+    }
+    for (let x = x0 + 50; x < x1 - 30; x += 74) {
+      ctx.globalAlpha = 0.75; rect(x, ty, 8, fy - ty, b === 3 ? '#5a5a66' : '#bfe0f4'); ctx.globalAlpha = 1;
+      rect(x + 2, ty, 2, fy - ty, '#ffffff88'); rect(x - 3, ty, 14, 4, '#e8f6ff');
+      const fl = 0.85 + Math.sin(at * 5 + x) * 0.08;
+      ctx.globalAlpha = 0.16 * fl; rect(x - 20, ty + 4, 46, fy - ty - 4, lc); ctx.globalAlpha = 1;
+      rect(x + 2, ty + 6, 4, 5, lc);
+    }
+    for (let x = x0 + 14; x < x1 - 10; x += 22) { const h = 4 + ((x * 5 + i * 11) % 9); rect(x, ty, 4, h, '#dff2ff'); rect(x + 1, ty + h, 2, 3, '#ffffff'); }
+    for (let x = x0; x < x1; x += 10) rect(x, fy - 3 - ((x * 3 + i) % 3), 10, 3 + ((x * 3 + i) % 3), b === 3 ? '#6a6a74' : '#f2f8ff');
+    if (b === 0) for (let k = 0; k < 10; k++) { const fx = x0 + (hash(k, i) * (x1 - x0) + Math.sin(at + k) * 10), fyy = ty + ((at * 14 + hash(i, k) * 80) % (fy - ty)); rect(fx, fyy, 2, 2, '#ffffff'); }
+    if (b === 1) { const gx = x0 + ((at * 70 + i * 90) % (x1 - x0 + 60)) - 30; ctx.globalAlpha = 0.25; for (let k = 0; k < 6; k++) rect(gx + k * 3, ty + 4 + k * 10, 6, 10, '#ffffff'); ctx.globalAlpha = 1; }
+    if (b === 2) { rect(x0, fy - 8, x1 - x0, 5, '#3a8aa8'); for (let k = 0; k < 2; k++) { const fx = x0 + ((at * (18 + k * 7) + i * 60 + k * 140) % (x1 - x0 - 20)); rect(fx, fy - 7, 10, 3, '#1f5a70'); rect(fx - 3, fy - 8, 3, 5, '#1f5a70'); } }
+    if (b === 3) for (let x = x0 + 90; x < x1 - 30; x += 140) { rect(x, fy - 6, 14, 6, '#2a2a33'); for (let k = 0; k < 4; k++) { const p = ((at * 0.6 + k * 0.25 + x * 0.01) % 1); ctx.globalAlpha = 0.5 * (1 - p); rect(x + 2 + Math.sin(at * 2 + k) * 4 - p * 6, fy - 10 - p * (fy - ty - 16), 10 + p * 12, 8, '#f4f0f0'); } ctx.globalAlpha = 1; }
+    if (b === 4) for (let x = x0 + 130; x < x1 - 40; x += 150) { rect(x, fy - 8, 20, 4, '#f2e8d0'); rect(x + 18, fy - 14, 4, 8, '#f2e8d0'); rect(x + 20, fy - 18, 4, 4, '#e2d8c0'); rect(x - 6, fy - 6, 8, 6, '#d8ccb0'); }
+    if (b === 5) { const p = 0.5 + 0.5 * Math.sin(at * 1.6 + i); ctx.globalAlpha = 0.08 + 0.08 * p; rect(x0, ty, x1 - x0, fy - ty, '#9ff6ff'); ctx.globalAlpha = 1; for (let x = x0 + 110; x < x1 - 40; x += 160) { rect(x, fy - 22, 8, 22, '#9ff6ff'); rect(x + 8, fy - 14, 6, 14, '#cff8ff'); rect(x - 5, fy - 12, 5, 12, '#6fd8ea'); } }
   }
   function spark(wx, wy, c) {
     particles.push({ x: wx, y: wy, vx: (Math.random() - 0.3) * 120, vy: -Math.random() * 120, life: 0.4, c, sz: 4 });
@@ -703,7 +739,7 @@
     if (OX > 0) {
       // side margins: sky above ground, rock below, dimmed
       const g = ctx.createLinearGradient(0, -st, 0, GROUND - st);
-      g.addColorStop(0, '#3b6fa8'); g.addColorStop(1, '#f0b77a');
+      g.addColorStop(0, frost() ? '#6f95c8' : '#3b6fa8'); g.addColorStop(1, frost() ? '#f4dff0' : '#f0b77a');
       ctx.fillStyle = g; ctx.fillRect(0, -st, FW, GROUND);
       const n = s.shafts.length;
       ctx.save(); ctx.translate(OX, -st); // same pattern origin as the column, so the rock lines up
@@ -714,7 +750,7 @@
       }
       ctx.restore();
       ctx.save(); ctx.translate(OX, 0); drawHills(-st, -OX, FW - OX); ctx.restore();
-      rect(0, GROUND - st, FW, 8, '#5fa83f'); rect(0, GROUND - st + 8, FW, 4, '#3f7a2a');
+      rect(0, GROUND - st, FW, 8, frost() ? '#f4f8ff' : '#5fa83f'); rect(0, GROUND - st + 8, FW, 4, frost() ? '#b8cce0' : '#3f7a2a');
       ctx.fillStyle = '#0000004d'; ctx.fillRect(0, GROUND - st + 12, OX, H); ctx.fillRect(OX + W, GROUND - st + 12, FW - OX - W, H);
       // column edge shadows
       const eg = ctx.createLinearGradient(OX - 14, 0, OX, 0); eg.addColorStop(0, '#0000'); eg.addColorStop(1, '#0006');
@@ -926,6 +962,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.shop) { if (DM.buyShop(s, b.dataset.shop)) { sfx.buy(); afterBuy(); showShop(); } else sfx.no(); }
     if (b.id === 'doSell') doSell(b);
+    if (b.dataset.site != null) { s.nextSite = +b.dataset.site; sfx.kick(); save(); showSell(); }
     if (b.id === 'okOff') closeModal();
     if (b.dataset.wing != null) {
       const wb = +b.dataset.wing;
@@ -950,10 +987,11 @@
     if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
     afterBuy();
   }
+  const HB = DM.SITES[0].biomes; // relics and museum wings are named after the Home Valley depth bands
   function museumHtml() {
     let h = '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p><div class="shop">';
-    for (let b = 0; b < DM.BIOMES.length; b++) {
-      const B = DM.BIOMES[b], seen = s.stats.bestShafts > b * 5;
+    for (let b = 0; b < HB.length; b++) {
+      const B = HB[b], seen = s.stats.bestShafts > b * 5;
       const have = DM.RELICS[b].filter(r => s.relics[r.id]).length;
       const name = seen ? B.name + ' Wing' : 'Unknown Wing';
       let btn;
@@ -968,7 +1006,7 @@
     const kinds = Object.keys(s.relics).length;
     let h = '<p class="p">💎 Relics: ' + kinds + ' of ' + DM.RELIC_LIST.length + ' found · ' + DM.relicTiers(s) + ' of ' + (DM.RELIC_LIST.length * DM.RELIC_MAX) + ' tiers · ore sells ×' + DM.relicMult(s).toFixed(2) + '. Shafts with a foreman turn them up now and then; repeat finds raise the tier. Relics stay when you sell the mine.</p><div class="ach">';
     for (const r of DM.RELIC_LIST) {
-      const t = s.relics[r.id] || 0, B = DM.BIOMES[r.biome];
+      const t = s.relics[r.id] || 0, B = HB[r.biome];
       h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + (s.stats.bestShafts > r.biome * 5 ? B.name : 'Deeper down')) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
     }
     return h + '</div>';
@@ -993,6 +1031,11 @@
     h += '<div class="big">+' + gain + ' deeds</div><p class="p">New bonus: ×' + next.toFixed(1) + '</p>';
     if (s.shafts.length < DM.PRESTIGE_MIN_SHAFT) h += '<p class="p warn">Buyers want at least ' + DM.PRESTIGE_MIN_SHAFT + ' shafts. You have ' + s.shafts.length + '.</p>';
     else if (!gain) h += '<p class="p warn">Earn more to raise the price. Next deed at ◆' + DM.fmt(nextDeedAt()) + ' lifetime.</p>';
+    if (DM.siteOpen(s, 1)) {
+      h += '<p class="p" style="margin-top:10px"><b>Where will the next mine be?</b></p><div class="shop">';
+      DM.SITES.forEach((S, k) => { const on = (s.nextSite || 0) === k; h += '<div class="item"><div class="t"><b' + (on ? ' style="color:#ffd76a"' : '') + '>' + (k === 1 ? '❄ ' : '⛰ ') + S.name + (s.site === k ? ' <small>(here now)</small>' : '') + '</b><span>' + S.desc + '</span></div><button data-site="' + k + '"' + (on ? ' class="owned"' : '') + '>' + (on ? 'Chosen ✓' : 'Choose') + '</button></div>'; });
+      h += '</div>';
+    } else if (s.stats.bestShafts >= 8) h += '<p class="p" style="opacity:.8">❄ Surveyors say there is a second site up north. Dig to the Magma Depths (shaft ' + DM.SITE_UNLOCK + ') to open it.</p>';
     h += '<button id="doSell" class="cta' + (can ? '' : ' no') + '">' + (can ? 'Sell the mine' : 'Not yet') + '</button>';
     return h;
   }
@@ -1005,12 +1048,14 @@
   function doSell(b) {
     if (!DM.canPrestige(s)) { sfx.no(); return; }
     if (!sellArmed) { sellArmed = true; b.textContent = 'Tap again to sell for ' + DM.prestigeGain(s) + ' deeds'; return; }
+    const before = s.site;
     const g = DM.prestige(s);
+    tiles = DM.BIOMES.map(makeTile);
     sfx.big(); save();
     view.scrollTop = 0;
     buildRows(true);
     afterBuy();
-    openModal('Sold!', '<p class="p">You sold the mine for <b>' + g + ' deeds</b>. Every ore now sells for ×' + DM.deedMult(s).toFixed(1) + '.</p><p class="p">Time to dig again, faster.</p><button id="okOff" class="cta">Start digging</button>');
+    openModal('Sold!', '<p class="p">You sold the mine for <b>' + g + ' deeds</b>. Every ore now sells for ×' + DM.deedMult(s).toFixed(1) + '.</p><p class="p">' + (s.site !== before || s.site ? 'New mine at <b>' + DM.siteOf(s).name + '</b>. ' : '') + 'Time to dig again, faster.</p><button id="okOff" class="cta">Start digging</button>');
   }
   $('bSell').onclick = showSell;
 

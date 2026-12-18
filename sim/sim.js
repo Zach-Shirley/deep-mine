@@ -12,6 +12,8 @@ const CATCH = +(process.env.CATCH || 0); // chance an engaged player catches eac
 const CONTRACTS = +(process.env.CT || 0); // 1 = take every contract offered while active
 if (process.env.CTPAY) for (const k in DM.CONTRACT_KINDS) DM.CONTRACT_KINDS[k].pay *= +process.env.CTPAY; // scale contract rewards for testing
 const EAGER = process.env.EAGER === undefined ? 1 : +process.env.EAGER; // default 1 = open the next shaft as soon as it's affordable, like a real player pressing the big button; EAGER=0 = the older cautious buyer
+const SITE = +(process.env.SITE || 0); // 1 = sell into Frostpeak once it opens
+if (process.env.FROST) Object.assign(DM.SITES[1], JSON.parse(process.env.FROST)); // test-only site tuning
 const NOWING = +(process.env.NOWING || 0); // 1 = never open museum wings (to measure their effect)
 const QUIET = process.argv.includes('--quiet');
 
@@ -134,7 +136,9 @@ function run() {
         const g = DM.prestigeGain(s);
         if (g >= Math.max(5, (s.deeds + 10) * PRESTIGE_RATIO) && s.runTime > 600) {
           mark(t, `PRESTIGE #${s.prestiges + 1}: +${g} deeds (had ${s.deeds}), shafts ${s.shafts.length}, run ${DM.fmtTime(s.runTime)}`);
+          if (SITE && DM.siteOpen(s, SITE)) s.nextSite = SITE;
           DM.prestige(s); lastShafts = 0; lastBiome = -1;
+          if (s.site) mark(t, `new mine at ${DM.siteOf(s).name}`);
         }
       }
     }

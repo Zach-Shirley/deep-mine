@@ -35,7 +35,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* Rows */
 .row { position: absolute; left: 0; right: 0; }
 .tapzone { position: absolute; background: transparent; border: 0; padding: 0; }
-.label { position: absolute; left: 82px; top: 6px; font-size: 13px; font-weight: 800; text-shadow: 0 2px 0 #000a; white-space: nowrap; pointer-events: none; }
+.label { position: absolute; left: 82px; top: 6px; font-size: 13px; font-weight: 800; text-shadow: 0 2px 0 #000a, 0 0 4px #000c, 0 0 2px #000; white-space: nowrap; pointer-events: none; }
 .label small { font-weight: 600; opacity: .8; margin-left: 4px; }
 .label .ore { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; box-shadow: 0 0 0 2px #0006; }
 .rateTxt { position: absolute; right: 10px; top: 7px; font-size: 12px; font-weight: 700; color: #ffe39a; text-shadow: 0 2px 0 #000a; pointer-events: none; }

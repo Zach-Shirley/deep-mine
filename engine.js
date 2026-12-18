@@ -24,7 +24,37 @@
     ['Meteoric Iron', '#8c8fa8'], ['Stardust', '#fff3b0'], ['Nebulite', '#c77dff'], ['Comet Ice', '#bff6ff'], ['Starheart', '#ffffff'],
   ];
 
-  const NSHAFTS = ORES.length; // 30
+  const NSHAFTS = ORES.length; // 35
+
+  // --- Mine sites. Home Valley is where every save starts; Frostpeak opens once you have dug to the
+  // Magma Depths (best 16 shafts) and is picked when you sell. A site swaps the biome and ore lists
+  // in place (BIOMES/ORES keep their identity, so every lookup follows) and tilts the flow.
+  const SITES = [
+    { id: 'valley', name: 'Home Valley', desc: 'The old seam. Balanced in every way.', mine: 1, haul: 1, relic: 1, biomes: BIOMES.slice(), ores: ORES.slice() },
+    { id: 'frost', name: 'Frostpeak', desc: 'Rich frozen seams: shafts dig ×1.2, but the elevator and warehouse move ×0.6 in the cold. New ores, new biomes.', mine: 1.2, haul: 0.6, relic: 1,
+      biomes: [
+        { id: 'snowcap', name: 'Snowcap', rock: '#7d8a9c', rock2: '#93a2b4', dark: '#465264', accent: '#ffffff' },
+        { id: 'blueice', name: 'Blue Ice', rock: '#3f6f9a', rock2: '#4f82b0', dark: '#1f3a55', accent: '#bfe9ff' },
+        { id: 'lake', name: 'Frozen Lake', rock: '#2f5a6a', rock2: '#3a6e80', dark: '#163038', accent: '#7ff0ff' },
+        { id: 'geyser', name: 'Geyser Vents', rock: '#3a3a44', rock2: '#4a4a56', dark: '#1a1a22', accent: '#ff9a6a' },
+        { id: 'tombs', name: 'Mammoth Tombs', rock: '#6a6458', rock2: '#7c7668', dark: '#332f28', accent: '#f2e8d0' },
+        { id: 'heart', name: 'Glacier Heart', rock: '#1f3f5a', rock2: '#28506e', dark: '#0c1c2a', accent: '#9ff6ff' },
+        { id: 'aurora', name: 'Aurora Deep', rock: '#14283a', rock2: '#1c364c', dark: '#06101a', accent: '#7dff9a' },
+      ],
+      ores: [
+        ['Peat Ice', '#5a6a7a'], ['Rimecopper', '#d98a6a'], ['Frost Tin', '#cfe0ea'], ['Glacier Iron', '#8a9ab0'], ['Snow Lead', '#7d8aa0'],
+        ['Icesilver', '#e8f4ff'], ['Bluenickel', '#8fb8c8'], ['Frost Gold', '#ffe28a'], ['Polar Platinum', '#f0fbff'], ['Deep Cobalt', '#2f5fd8'],
+        ['Snow Quartz', '#ffffff'], ['Ice Opal', '#bfe9ff'], ['Aquamarine', '#5fd8e8'], ['Frost Sapphire', '#3f8aff'], ['Glacier Jade', '#5fe8b0'],
+        ['Basalt', '#2a2a33'], ['Geyser Salt', '#f4f0e0'], ['Steam Agate', '#ff9a6a'], ['Vent Garnet', '#c8204a'], ['Boilstone', '#ff5a3a'],
+        ['Ivory', '#f2e8d0'], ['Tusk Amber', '#ffb347'], ['Rune Ice', '#9fe8ff'], ['Tomb Gold', '#ffcc33'], ['Frozen Sunstone', '#ffe07a'],
+        ['Permafrost Iron', '#5a7a9a'], ['Coldfire', '#7affd8'], ['Winterglass', '#cfe8ff'], ['Rime Heart', '#ff8ad8'], ['Glacier Shard', '#9ff6ff'],
+        ['Aurora Iron', '#8ca8a0'], ['Polar Dust', '#fffbe0'], ['Aurorite', '#7dff9a'], ['Skyfrost', '#bff6ff'], ['Northstar', '#ffffff'],
+      ] },
+  ];
+  const SITE_UNLOCK = 16; // best shafts ever opened before Frostpeak is on offer
+  function siteOf(s) { return SITES[s.site] || SITES[0]; }
+  function siteOpen(s, k) { return k === 0 || (k > 0 && k < SITES.length && s.stats.bestShafts >= SITE_UNLOCK); }
+  function applySite(s) { const S = siteOf(s); BIOMES.splice(0, BIOMES.length, ...S.biomes); ORES.splice(0, ORES.length, ...S.ores); }
 
   function biomeOf(i) { return Math.min(BIOMES.length - 1, Math.floor(i / 5)); }
 
@@ -129,7 +159,7 @@
     return set;
   }
   function biomeTiers(s, b) { let t = 0; for (const r of RELICS[b]) t += s.relics[r.id] || 0; return t; }
-  function relicMean(s, b) { return RELIC_MEAN * (1 + biomeTiers(s, b)); }
+  function relicMean(s, b) { return RELIC_MEAN * (1 + biomeTiers(s, b)) / siteOf(s).relic; }
   function biomeRelicsLeft(s, b) { return RELICS[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
   function grantRelic(s, b, rnd) {
     const left = biomeRelicsLeft(s, b);
@@ -314,6 +344,8 @@
     { id: 'wing1', name: 'Grand Opening', desc: 'Open a museum wing', test: s => wingCount(s) >= 1 },
     { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
     { id: 'wing7', name: 'The Whole Collection', desc: 'Open every museum wing', test: s => wingCount(s) >= BIOMES.length },
+    { id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
+    { id: 'frost30', name: 'Permafrost', desc: 'Open 30 shafts at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 30 },
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
 
@@ -346,10 +378,12 @@
       ach: {},
       stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
       relics: {},
+      site: 0, nextSite: 0, // current mine site, and the one the next mine opens at
       wings: {}, // museum wings opened, by biome index (kept through selling)
       lastSeen: now || 0,
       settings: { muted: false },
     };
+    applySite(s);
     return newRun(s);
   }
 
@@ -366,6 +400,9 @@
     if (c && (typeof c !== 'object' || !CONTRACT_KINDS[c.kind] || (c.kind === 'level' && !s.shafts[c.i]))) s.contract = null;
     if (typeof s.contractWait !== 'number' || !isFinite(s.contractWait)) s.contractWait = CONTRACT_FIRST;
     if (!s.wings || typeof s.wings !== 'object') s.wings = {};
+    if (!SITES[s.site]) s.site = 0;
+    if (!SITES[s.nextSite]) s.nextSite = 0;
+    applySite(s);
     s.v = SAVE_VERSION;
     return s;
   }
@@ -383,9 +420,9 @@
     return h;
   }
 
-  function shaftRateS(s, i) { return shaftRate(i, s.shafts[i].level) * shopMult(s, 'mine'); }
-  function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift'); }
-  function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh'); }
+  function shaftRateS(s, i) { return shaftRate(i, s.shafts[i].level) * shopMult(s, 'mine') * siteOf(s).mine; }
+  function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift') * siteOf(s).haul; }
+  function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh') * siteOf(s).haul; }
   function boostMult(s) { return s.boost && s.boost.t > 0 ? s.boost.mult : 1; }
   function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s) * wingMult(s) * boostMult(s); }
   function totalMineRate(s) { let t = 0; for (let i = 0; i < s.shafts.length; i++) t += shaftRateS(s, i); return t; }
@@ -503,6 +540,8 @@
     const g = prestigeGain(s);
     s.deeds += g;
     s.prestiges++;
+    s.site = siteOpen(s, s.nextSite) ? s.nextSite : 0;
+    applySite(s);
     newRun(s);
     s.cash = startPurse(s);
     return g;
@@ -518,7 +557,7 @@
     for (let i = 0; i < s.shafts.length; i++) {
       const sh = s.shafts[i];
       const working = sh.foreman || sh.work > 0;
-      if (working) sh.stash += shaftRate(i, sh.level) * mineMult * dt;
+      if (working) sh.stash += shaftRate(i, sh.level) * mineMult * siteOf(s).mine * dt;
       if (!sh.foreman && sh.work > 0) sh.work = Math.max(0, sh.work - dt);
     }
     const liftWorking = s.lift.foreman || s.lift.work > 0;
@@ -598,6 +637,7 @@
     shaftUnlockCost, shaftRate, shaftUpCost, shaftForemanCost, shaftWorkers,
     liftRate, liftUpCost, whRate, whUpCost,
     newState, newRun, migrate, shopMult, deedMult, offlineCapHours,
+    SITES, SITE_UNLOCK, siteOf, siteOpen, applySite,
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,

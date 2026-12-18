@@ -627,7 +627,14 @@
       ctx.globalAlpha = 1;
       const mx = x0 + ((at * 40 + i * 97) % (x1 - x0 + 80)) - 40;
       rect(mx, ty + 10 + (i % 3) * 6, 6, 2, '#fff3b0'); rect(mx - 10, ty + 10 + (i % 3) * 6, 10, 2, '#c77dff88');
-      for (let k = 0; k < 3; k++) { const fx = x0 + 60 + k * 130 + Math.sin(at + k) * 6; if (fx < x1 - 40) rect(fx, sy + 6 + Math.cos(at * 0.8 + k) * 3, 12, 8, '#30244f'); }
+      // drifting meteor shards: dark rock with a faceted lit edge and a slow glint
+      for (let k = 0; k < 3; k++) {
+        const fx = Math.round(x0 + 60 + k * 130 + Math.sin(at + k) * 6), fyy = Math.round(sy + 6 + Math.cos(at * 0.8 + k) * 3);
+        if (fx >= x1 - 40) continue;
+        rect(fx + 2, fyy, 8, 2, '#30244f'); rect(fx, fyy + 2, 14, 4, '#30244f'); rect(fx + 4, fyy + 6, 8, 2, '#30244f');
+        rect(fx + 2, fyy, 4, 2, '#8a74c8'); rect(fx, fyy + 2, 2, 4, '#6a58a8'); rect(fx + 10, fyy + 6, 2, 2, '#c77dff');
+        const gl = Math.sin(at * 1.5 + k * 2.1 + i); if (gl > 0.85) rect(fx + 4, fyy + 2, 2, 2, '#fff3b0');
+      }
     }
     if (!frost() && b === 5) {
       // the core: cyan glow, floor grating, energy pulses racing along the walls
@@ -635,7 +642,16 @@
       for (let x = 0; x < W; x += 34) { ctx.globalAlpha = 0.4 + Math.sin(at * 2.5 + x * 0.1 + i) * 0.3; rect(x, sy + 4 + (x % 3) * 4, 18, 2, '#5ff2e0'); ctx.globalAlpha = 1; }
       for (let x = x0; x < x1; x += 12) rect(x, fy, 6, 3, '#2a8a8a');
       const px1 = x0 + ((at * 160 + i * 71) % (x1 - x0)); rect(px1, ty + 2, 14, 2, '#dffffb'); rect(px1 - 14, ty + 2, 14, 2, '#5ff2e088');
-      for (let k = 0; k < 2; k++) { const ox = x0 + 100 + k * 170 + Math.sin(at * 1.2 + k + i) * 14; if (ox < x1 - 40) { const r = 3 + Math.sin(at * 3 + k) * 1.5; ctx.globalAlpha = 0.35; rect(ox - r * 2, ty + 24 - r * 2, r * 4 + 4, r * 4 + 4, '#5ff2e0'); ctx.globalAlpha = 1; rect(ox - r, ty + 24 - r, r * 2 + 4, r * 2 + 4, '#dffffb'); } }
+      // floating energy orbs: round pixel spheres with a halo, a faint tether to the floor and a spark in orbit
+      for (let k = 0; k < 2; k++) {
+        const ox = Math.round(x0 + 100 + k * 170 + Math.sin(at * 1.2 + k + i) * 14), oy = Math.round(ty + 26 + Math.sin(at * 1.7 + k * 2 + i) * 4);
+        if (ox >= x1 - 40) continue;
+        const pulse = 0.5 + 0.5 * Math.sin(at * 3 + k + i);
+        ctx.globalAlpha = 0.12 + 0.08 * pulse; rect(ox - 1, oy + 8, 2, fy - oy - 8, '#5ff2e0'); rect(ox - 6, fy - 3, 12, 3, '#5ff2e0');
+        ctx.globalAlpha = 0.18 + 0.12 * pulse; pxBall(ox, oy, 11, '#5ff2e0'); ctx.globalAlpha = 1;
+        pxBall(ox, oy, 7, '#2fc8c0'); pxBall(ox, oy, 5, '#9ff8ee'); pxBall(ox - 1, oy - 1, 3, '#ffffff');
+        const a = at * 2.4 + k * 3 + i; rect(ox + Math.round(Math.cos(a) * 12) - 1, oy + Math.round(Math.sin(a) * 5) - 1, 3, 3, '#dffffb');
+      }
     }
     if (!frost() && b === 4) {
       // ruins: carved glyph panels on the back wall, a gold sheen, a broken statue head now and then
@@ -677,6 +693,11 @@
     }
     if (sh.foreman) drawForeman(x0 + 32 + 6, fy - 0);
     else if (!working) { ctx.fillStyle = '#fff8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'left'; ctx.fillText('z z', homeX + 6, fy - 36 - Math.sin(at * 2) * 3); }
+  }
+  // a round pixel ball centred on (cx, cy), radius r, drawn in 2px rows so it stays chunky
+  function pxBall(cx, cy, r, col) {
+    ctx.fillStyle = col;
+    for (let y = -r; y < r; y += 2) { const yy = y + 1, w = Math.round(Math.sqrt(Math.max(0, r * r - yy * yy))); if (w > 0) ctx.fillRect(cx - w, cy + y, w * 2, 2); }
   }
   // Frostpeak tunnels: ice pillars, icicles, snow drifts, and one living detail per band.
   const FLAMP = ['#eaf6ff', '#bfe9ff', '#7ff0ff', '#ffb08a', '#fff0d0', '#9ff6ff', '#7dff9a'];

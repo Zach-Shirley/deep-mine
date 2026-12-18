@@ -45,7 +45,7 @@
         ['Peat Ice', '#5a6a7a'], ['Rimecopper', '#d98a6a'], ['Frost Tin', '#cfe0ea'], ['Glacier Iron', '#8a9ab0'], ['Snow Lead', '#7d8aa0'],
         ['Icesilver', '#e8f4ff'], ['Bluenickel', '#8fb8c8'], ['Frost Gold', '#ffe28a'], ['Polar Platinum', '#f0fbff'], ['Deep Cobalt', '#2f5fd8'],
         ['Snow Quartz', '#ffffff'], ['Ice Opal', '#bfe9ff'], ['Aquamarine', '#5fd8e8'], ['Frost Sapphire', '#3f8aff'], ['Glacier Jade', '#5fe8b0'],
-        ['Basalt', '#2a2a33'], ['Geyser Salt', '#f4f0e0'], ['Steam Agate', '#ff9a6a'], ['Vent Garnet', '#c8204a'], ['Boilstone', '#ff5a3a'],
+        ['Basalt', '#6a6a80'], ['Geyser Salt', '#f4f0e0'], ['Steam Agate', '#ff9a6a'], ['Vent Garnet', '#c8204a'], ['Boilstone', '#ff5a3a'],
         ['Ivory', '#f2e8d0'], ['Tusk Amber', '#ffb347'], ['Rune Ice', '#9fe8ff'], ['Tomb Gold', '#ffcc33'], ['Frozen Sunstone', '#ffe07a'],
         ['Permafrost Iron', '#5a7a9a'], ['Coldfire', '#7affd8'], ['Winterglass', '#cfe8ff'], ['Rime Heart', '#ff8ad8'], ['Glacier Shard', '#9ff6ff'],
         ['Aurora Iron', '#8ca8a0'], ['Polar Dust', '#fffbe0'], ['Aurorite', '#7dff9a'], ['Skyfrost', '#bff6ff'], ['Northstar', '#ffffff'],
@@ -345,9 +345,21 @@
     { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
     { id: 'wing7', name: 'The Whole Collection', desc: 'Open every museum wing', test: s => wingCount(s) >= BIOMES.length },
     { id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
-    { id: 'frost30', name: 'Permafrost', desc: 'Open 30 shafts at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 30 },
+    { id: 'frost30', name: 'Deep Freeze', desc: 'Sell a mine at Frostpeak', test: s => (s.stats.frostSales || 0) >= 1 }, // id kept from layer 11 (was: 30 shafts at Frostpeak)
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
+
+  // Depth achievements read in the current site's words: Frostpeak names its own bands.
+  const FROST_ACH = { granite: 'Thin Ice', crystal: 'Under the Lake', magma: 'Letting Off Steam', ruins: 'Mammoth Find', core: 'Cold Heart', starfall: 'Northern Lights', bottom: 'Frozen Solid', deepest: 'Glacier Floor', shaft5: 'Below the Snowline' };
+  const BAND_ACH = { granite: 1, crystal: 2, magma: 3, ruins: 4, core: 5, starfall: 6 };
+  const atFrost = () => BIOMES[0].id === 'snowcap';
+  for (const a of ACH) {
+    if (!FROST_ACH[a.id]) continue;
+    const homeName = a.name, homeDesc = a.desc, band = BAND_ACH[a.id];
+    delete a.name; delete a.desc;
+    Object.defineProperty(a, 'name', { enumerable: true, get: () => atFrost() ? FROST_ACH[a.id] : homeName });
+    Object.defineProperty(a, 'desc', { enumerable: true, get: () => band != null ? 'Reach ' + (atFrost() ? '' : 'the ') + BIOMES[band].name : homeDesc });
+  }
 
   function countForemen(s) {
     return (s.lift.foreman ? 1 : 0) + (s.wh.foreman ? 1 : 0) + s.shafts.filter(x => x.foreman).length;
@@ -540,6 +552,7 @@
     const g = prestigeGain(s);
     s.deeds += g;
     s.prestiges++;
+    if (s.site === 1) s.stats.frostSales = (s.stats.frostSales || 0) + 1;
     s.site = siteOpen(s, s.nextSite) ? s.nextSite : 0;
     applySite(s);
     newRun(s);

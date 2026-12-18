@@ -117,9 +117,9 @@
       const x = Math.floor(hash(k, 5) * 84), y = Math.floor(hash(5, k) * 80);
       for (let j = 0; j < 4; j++) R(x + j * 2, y + 12 - j * 4, 4, 6, j === 3 ? '#efe2ff' : b.accent);
     }
-    if (bi === 3) for (let k = 0; k < 5; k++) { // magma: glowing vein lines
-      let x = Math.floor(hash(k, 13) * 90), y = Math.floor(hash(13, k) * 90);
-      for (let j = 0; j < 8; j++) { R(x, y, 4, 4, j % 3 ? '#ff7a2a' : '#ffc24a'); x = (x + 4) % 96; y = (y + (hash(j, k) < 0.5 ? 4 : -4) + 96) % 96; }
+    if (bi === 3) for (let k = 0; k < 3; k++) { // magma: a few thin, dim vein lines with one hot spot each
+      let x = Math.floor(hash(k, 13) * 80), y = 8 + k * 32 + Math.floor(hash(13, k) * 12);
+      for (let j = 0; j < 6; j++) { R(x, y, 6, 2, j === 2 ? '#ffb04a' : '#a8401c'); x = (x + 6) % 96; if (hash(j, k) < 0.3) y = (y + 2) % 96; }
     }
     if (bi === 4) { // ruins: masonry
       R(0, 0, 96, 96, b.rock);
@@ -378,7 +378,7 @@
       digEls.open.className = 'open' + (c > s.cash ? ' no' : '');
       digEls.open.style.display = '';
     } else {
-      digEls.title.innerHTML = 'Bedrock. You reached the bottom!<small>tap for ◆' + DM.fmt(DM.tapValue(s)) + '</small>';
+      digEls.title.innerHTML = (frost() ? 'Permafrost. Nothing below but ice!' : 'Bedrock. You reached the bottom!') + '<small>tap for ◆' + DM.fmt(DM.tapValue(s)) + '</small>';
       digEls.open.style.display = 'none';
     }
     // Tutorial hints
@@ -446,7 +446,8 @@
     rect(wx + 44, wy + 50, 40, 46, '#2a160c'); rect(wx + 48, wy + 54, 32, 42, whWorking() ? '#ffcf6a' : '#3a2414');
     rect(wx + 10, wy + 36, 22, 14, '#ffe1a0'); rect(wx + 96, wy + 36, 22, 14, '#ffe1a0');
     // money sign
-    rect(wx + 40, wy - 22, 48, 20, '#2b1a0e'); ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.fillText('◆ORE◆', wx + 64, wy - 7);
+    if (frost()) { rect(wx + 4, wy - 22, 120, 20, '#1f3a55'); rect(wx + 4, wy - 22, 120, 3, '#f4f8ff'); ctx.fillStyle = '#e8f6ff'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center'; ctx.fillText('❄FROSTPEAK❄', wx + 64, wy - 7); }
+    else { rect(wx + 40, wy - 22, 48, 20, '#2b1a0e'); ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.fillText('◆ORE◆', wx + 64, wy - 7); }
     if (museumBuilt()) drawMuseum(museumX(), hy);
     // transporter walking between pile and warehouse
     drawEvent(-sy, true);
@@ -989,7 +990,7 @@
   }
   const HB = DM.SITES[0].biomes; // relics and museum wings are named after the Home Valley depth bands
   function museumHtml() {
-    let h = '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p><div class="shop">';
+    let h = (frost() ? '<p class="p">❄ You are digging at Frostpeak. Relics belong to depth bands, so Frostpeak\'s shafts turn up the same relics as the Home Valley band at that depth (Snowcap ↔ Topsoil, Blue Ice ↔ Granite Deep, and so on).</p>' : '') + '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p><div class="shop">';
     for (let b = 0; b < HB.length; b++) {
       const B = HB[b], seen = s.stats.bestShafts > b * 5;
       const have = DM.RELICS[b].filter(r => s.relics[r.id]).length;
@@ -1116,6 +1117,7 @@
     let h = '<p class="p">Ore moves in a chain: miners fill each shaft\'s crate, the elevator carries it up, the warehouse sells it. The whole mine only earns as fast as its <b>slowest stage</b>.</p>';
     h += row('mine', 'Shafts (all together)', m, 'Dig') + row('lift', 'Elevator', l, 'Carries') + row('wh', 'Warehouse', w, 'Sells');
     const tip = b === 'mine' ? 'Upgrade shafts or open a deeper one. Deeper ore is worth far more.' : b === 'lift' ? 'Upgrade the elevator. Ore is piling up in the shaft crates.' : 'Upgrade the warehouse. Ore is piling up on the surface.';
+    if (frost()) h += '<p class="p">❄ <b>Frostpeak:</b> shafts dig ×1.2 here, but the cold slows the elevator and warehouse to ×0.6, so they need more upgrades than at Home Valley.</p>';
     h += '<p class="p"><b>Do this:</b> ' + tip + '</p><p class="p" style="opacity:.75">Piles in the crates or on the surface are a sign of a slow stage further up the chain.</p>';
     openModal('Bottleneck', h);
   }

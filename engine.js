@@ -81,13 +81,15 @@
     SHOPF: 1.5,    // shop price as a multiple of the gate shaft's unlock cost
     DEED_LOG0: 7, DEED_K: 5,
     WING: 1.05,    // museum: ore sales multiplier per open wing (kept through selling)
-    WINGC: 4,
-    EXPC: 1,       // expedition price multiplier (price = minutes of current income)      // museum wing price as a multiple of the unlock cost of the shaft 2 below that biome
+    WINGC: 4,      // museum wing price as a multiple of the unlock cost of the shaft 2 below that biome
+    EXPC: 1,       // expedition price multiplier (price = minutes of current income)
+    LATE0: 30,     // Starfall: past this shaft index the unlock cost grows more slowly...
+    LATE: 0.5,     // ...by this factor per shaft (1 = no taper; added layer 17: all 35 shafts ~13-16h instead of ~22h)
   };
 
   // --- Shafts ---
   function scale(i) { return Math.pow(BAL.V, i); }
-  function shaftUnlockCost(i) { return i === 0 ? 10 : 40 * Math.pow(BAL.V * BAL.UC, i); }
+  function shaftUnlockCost(i) { return i === 0 ? 10 : 40 * Math.pow(BAL.V * BAL.UC, i) * Math.pow(BAL.LATE, Math.max(0, i - BAL.LATE0)); }
   function shaftRate(i, L) { return L <= 0 ? 0 : 1.0 * scale(i) * L * milestoneMult(L); }
   function shaftUpCost(i, L) { return 5 * scale(i) * Math.pow(BAL.UP, i) * Math.pow(BAL.SG, L - 1); }
   function shaftForemanCost(i) { return i === 0 ? 25 : shaftUnlockCost(i) * 1.5; }

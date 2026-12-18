@@ -170,7 +170,7 @@ function run() {
     if (s.shafts.length !== lastShafts) {
       lastShafts = s.shafts.length;
       const b = DM.biomeOf(lastShafts - 1);
-      if (lastShafts <= 3 || lastShafts % 5 === 0 || b !== lastBiome) mark(t, `shaft ${lastShafts} (${DM.BIOMES[b].name}) cash/s ${DM.fmt(DM.potentialIncome(s))}`);
+      if (lastShafts <= 3 || lastShafts % 5 === 0 || b !== lastBiome || (process.env.ALLSHAFTS && lastShafts > 25)) mark(t, `shaft ${lastShafts} (${DM.BIOMES[b].name}) cash/s ${DM.fmt(DM.potentialIncome(s))}`);
       lastBiome = b;
     }
     for (const a of DM.checkAch(s)) if (!achSeen[a.id]) { achSeen[a.id] = 1; mark(t, `ach: ${a.name}`); }

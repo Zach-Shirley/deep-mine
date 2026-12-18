@@ -147,3 +147,7 @@ button * { pointer-events: none; }
 .zoomed .up, .zoomed .fm { font-size: 13px; padding: 7px 8px; }
 .zoomed .up .l1 { font-size: 12px; }
 @media (max-height: 500px) { .card { padding-right: 50px; } .close { margin-right: -42px; } }
+/* expedition camp card: sits above the contract card when both show */
+.ctr.exp { border-color: #7ac8ff; background: #14232e; color: #e0f3ff; }
+.ctr.exp.ready { animation: bob .8s ease-in-out infinite alternate; }
+.ctr.exp i { background: #7ac8ff; }

@@ -937,6 +937,7 @@
       for (let k = floaters.length - 1; k >= 0; k--) { const f = floaters[k]; f.life -= dt; f.y -= (f.big ? 26 : 38) * dt; if (f.life <= 0) floaters.splice(k, 1); }
       tickEvent(dt);
       const cr = DM.tickContract(s, dt); if (cr) onContract(cr);
+      const xr = DM.tickExp(s, dt); if (xr) expBack(xr);
       saveT += dt;
       if (saveT > 5) { saveT = 0; save(); for (const a of DM.checkAch(s)) { toast('🏆 <b>' + a.name + '</b> — ' + a.desc); sfx.big(); } }
     }
@@ -947,7 +948,7 @@
     if (OX > 0) ctx.restore();
     perf.push(performance.now() - t0); if (perf.length > 240) perf.shift();
     updateJump();
-    if (now - lastCt > 250) { lastCt = now; contractUI(); }
+    if (now - lastCt > 250) { lastCt = now; contractUI(); expUI(); }
     requestAnimationFrame(frame);
   }
 
@@ -986,6 +987,12 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.shop) { if (DM.buyShop(s, b.dataset.shop)) { sfx.buy(); afterBuy(); showShop(); } else sfx.no(); }
     if (b.id === 'doSell') doSell(b);
+    if (b.dataset.expb != null) { expPick = +b.dataset.expb; sfx.kick(); showExp(); }
+    if (b.dataset.expgo) {
+      const kind = b.dataset.expgo, B = DM.BIOMES[expPick];
+      if (DM.startExp(s, kind, expPick)) { sfx.buy(); closeModal(); toast('🧭 <b>Crew sent to ' + B.name + '!</b> Back in ' + DM.fmtTime(DM.EXPS[kind].secs) + ', even while you are away.'); save(); expUI(); }
+      else sfx.no();
+    }
     if (b.dataset.site != null) { s.nextSite = +b.dataset.site; sfx.kick(); save(); showSell(); }
     if (b.id === 'okOff') closeModal();
     if (b.dataset.wing != null) {
@@ -1007,7 +1014,7 @@
     if (g.tier === 1 && DM.wingReady(s, g.relic.biome, g.relic.site)) setTimeout(() => toast('🏛 <b>Set complete!</b> The ' + DM.SITES[g.relic.site].biomes[g.relic.biome].name + ' Wing can open at the museum (🏆).'), 1200);
     else if (g.relic.site === 1 && g.tier === 1 && DM.FROST_RELIC_LIST.filter(r => s.relics[r.id]).length === 1) setTimeout(() => toast('❄ <b>A Frostpeak relic!</b> Frostpeak has 21 relics of its own and an Ice Hall at the museum.'), 1200);
     else if (Object.keys(s.relics).length === 1 && g.tier === 1) setTimeout(() => toast('🏛 A <b>museum</b> went up next to the mine. Tap it to see your relics.'), 1200);
-    const sh = s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome);
+    const sh = g.relic.site === s.site ? s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome) : -1;
     if (sh >= 0) floatText(TUN_X + 90, rowY(sh) + TUN_FLOOR - 50, '💎 ' + g.relic.name, DM.BIOMES[g.relic.biome].accent, true);
     if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
     afterBuy();
@@ -1153,6 +1160,67 @@
   }
   $('contract').onclick = showContract;
 
+  // ---------- Expeditions ----------
+  const expT = sec => { sec = Math.max(0, Math.ceil(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60, p = n => String(n).padStart(2, '0'); return h ? h + ':' + p(m) + ':' + p(x) : m + ':' + p(x); };
+  let expPick = null; // biome chosen in the camp window
+  function setStats(b) { const set = DM.relicSet(s.site)[b]; return { found: set.filter(r => s.relics[r.id]).length, tiers: set.reduce((a, r) => a + (s.relics[r.id] || 0), 0) }; }
+  function expDefault() { // least complete relic set among reached biomes
+    let best = -1, bk = Infinity;
+    for (let b = 0; b < 7; b++) { if (!DM.expReachable(s, b)) continue; const q = setStats(b), k = (q.tiers >= 15 ? 1e4 : 0) + q.found * 100 + q.tiers; if (k < bk) { bk = k; best = b; } }
+    return best;
+  }
+  function expUI() {
+    const b = $('expChip');
+    const show = DM.expOpen(s) && !paused;
+    b.classList.toggle('on', show);
+    if (!show) return;
+    if (!s.stats.campSeen) { s.stats.campSeen = 1; toast('🧭 <b>Expedition camp open!</b> Tap the 🧭 card to send a crew after relics.'); }
+    // lowest free slot in the bottom-left stack (contract card at 16px, event finder at 66px)
+    const used = [$('contract').classList.contains('on') ? 16 : -1, $('evNav') ? 66 : -1];
+    const slot = [16, 66, 116].find(y => used.indexOf(y) < 0);
+    b.style.bottom = 'calc(' + slot + 'px + env(safe-area-inset-bottom))';
+    const e = s.exp;
+    if (e) { b.classList.remove('ready'); b.innerHTML = '🧭 ' + DM.SITES[e.site].biomes[e.b].name + ' <span>' + expT(e.t) + '</span><i style="width:' + (100 * (1 - e.t / DM.EXPS[e.kind].secs)).toFixed(0) + '%"></i>'; }
+    else { const ok = s.cash >= DM.expCost(s, 'scout'); b.classList.toggle('ready', ok); b.innerHTML = '🧭 <b>Camp</b> <span>' + (ok ? 'send a crew' : 'saving up') + '</span>'; }
+  }
+  function showExp() {
+    modalKind = 'exp';
+    const e = s.exp;
+    let h = '<p class="p">Pay a crew to explore a biome you have reached this run. They come back with relics from it, and time away counts. One expedition at a time.</p>';
+    if (e) {
+      const B = DM.SITES[e.site].biomes[e.b], X = DM.EXPS[e.kind];
+      h += '<div class="item"><div class="t"><b style="color:' + B.accent + '">' + X.name + ' · ' + B.name + (e.site !== s.site ? ' (' + DM.SITES[e.site].name + ')' : '') + '</b><span>Back in ' + expT(e.t) + ' with ' + X.finds + ' relic' + (X.finds > 1 ? 's' : '') + '.</span></div></div>';
+    } else {
+      if (expPick == null || !DM.expReachable(s, expPick)) expPick = expDefault();
+      const PB = DM.BIOMES[expPick];
+      h += '<h3 class="mh">Send a crew to <span style="color:' + PB.accent + '">' + PB.name + '</span></h3><div class="shop">';
+      for (const kind of ['scout', 'deep']) {
+        const X = DM.EXPS[kind], c = DM.expCost(s, kind), floor = DM.potentialIncome(s) * 60 * X.mins * DM.BAL.EXPC < c;
+        h += '<div class="item"><div class="t"><b>' + X.name + '</b><span>' + DM.fmtTime(X.secs) + ' · ' + X.finds + ' relic' + (X.finds > 1 ? 's' : '') + ' · ' + (floor ? 'minimum price' : 'about ' + X.mins + ' minutes of income') + '</span></div><button data-expgo="' + kind + '"' + (s.cash >= c ? '' : ' class="no"') + '>◆' + DM.fmt(c) + '</button></div>';
+      }
+      h += '</div><h3 class="mh">Destination</h3><div class="shop">';
+      for (let b = 0; b < 7; b++) {
+        if (!DM.expReachable(s, b)) continue;
+        const B = DM.BIOMES[b], q = setStats(b), on = b === expPick;
+        h += '<div class="item"><div class="t"><b style="color:' + B.accent + '">' + B.name + '</b><span>' + q.found + '/3 relics found · ' + q.tiers + '/15 tiers' + (q.tiers >= 15 ? ' · all at tier 5: pays 1.5× the price per relic instead' : DM.wingReady(s, b) || DM.wingOpen(s, b) ? '' : q.found === 2 ? ' · one more opens its wing' : '') + '</span></div><button data-expb="' + b + '"' + (on ? ' class="owned"' : '') + '>' + (on ? 'Chosen ✓' : 'Choose') + '</button></div>';
+      }
+      h += '</div>';
+    }
+    openModal('Expedition Camp', h);
+  }
+  function expText(r) {
+    const B = DM.SITES[r.exp.site].biomes[r.exp.b], n = new Map();
+    for (const g of r.relics) n.set(g.relic.name, (n.get(g.relic.name) || 0) + 1);
+    return 'Expedition back from ' + B.name + '!</b>' + (n.size ? ' Found ' + [...n].map(([k, c]) => c > 1 ? k + ' ×' + c : k).join(', ') + '.' : '') + (r.cash ? ' +◆' + DM.fmt(r.cash) : '');
+  }
+  function expBack(r) {
+    sfx.big();
+    toast('🧭 <b>' + expText(r));
+    r.relics.forEach(relicFound);
+    afterBuy(); save();
+  }
+  $('expChip').onclick = showExp;
+
   // Bottleneck explainer: tap the Limit chip.
   function showLimit() {
     modalKind = 'limit';
@@ -1197,12 +1265,15 @@
   // ---------- Offline & visibility ----------
   function showOffline(info) {
     if (!info) return;
-    if (info.noAuto) { openModal('Welcome back!', '<p class="p">The mine sat still for <b>' + DM.fmtTime(info.away) + '</b>. Offline earnings need a foreman on the elevator, the warehouse and at least one shaft.</p><button id="okOff" class="cta">Back to work</button>'); return; }
+    const modalComing = info.noAuto || info.earned > 0;
+    if (info.exp && !modalComing) setTimeout(() => expBack(info.exp), 900);
+    const expLine = info.exp ? '<p class="p">🧭 <b>' + expText(info.exp) + '</p>' : '';
+    if (info.noAuto) { openModal('Welcome back!', '<p class="p">The mine sat still for <b>' + DM.fmtTime(info.away) + '</b>. Offline earnings need a foreman on the elevator, the warehouse and at least one shaft.</p>' + expLine + '<button id="okOff" class="cta">Back to work</button>'); return; }
     if (info.earned <= 0) return;
     let h = '<p class="p">Your foremen kept the mine running for <b>' + DM.fmtTime(info.seconds) + '</b>' + (info.capped ? ' (the cap is ' + DM.offlineCapHours(s) + 'h)' : '') + '.</p>';
     h += '<div class="big">+◆ ' + DM.fmt(info.earned) + '</div>';
     if (info.relics && info.relics.length) h += '<p class="p">💎 Your foremen also dug up: <b>' + info.relics.map(g => g.relic.name + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '')).join(', ') + '</b></p>';
-    h += '<button id="okOff" class="cta">Collect</button>';
+    h += expLine + '<button id="okOff" class="cta">Collect</button>';
     openModal('Welcome back!', h);
     afterBuy();
   }
@@ -1224,5 +1295,5 @@
   showOffline(offlineInfo);
 
   // Test hook
-  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf, spawnEvent, toast, get ev() { return ev; } };
+  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf, spawnEvent, toast, showExp, get ev() { return ev; } };
 })();

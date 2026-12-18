@@ -81,7 +81,8 @@
     SHOPF: 1.5,    // shop price as a multiple of the gate shaft's unlock cost
     DEED_LOG0: 7, DEED_K: 5,
     WING: 1.05,    // museum: ore sales multiplier per open wing (kept through selling)
-    WINGC: 4,      // museum wing price as a multiple of the unlock cost of the shaft 2 below that biome
+    WINGC: 4,
+    EXPC: 1,       // expedition price multiplier (price = minutes of current income)      // museum wing price as a multiple of the unlock cost of the shaft 2 below that biome
   };
 
   // --- Shafts ---
@@ -174,9 +175,9 @@
   }
   function biomeTiers(s, b) { let t = 0; for (const r of relicSet(s.site)[b]) t += s.relics[r.id] || 0; return t; }
   function relicMean(s, b) { return RELIC_MEAN * (1 + biomeTiers(s, b)) / siteOf(s).relic; }
-  function biomeRelicsLeft(s, b) { return relicSet(s.site)[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
-  function grantRelic(s, b, rnd) {
-    const left = biomeRelicsLeft(s, b);
+  function biomeRelicsLeft(s, b, site) { return relicSet(site == null ? s.site : site)[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
+  function grantRelic(s, b, rnd, site) {
+    const left = biomeRelicsLeft(s, b, site);
     if (!left.length) return null;
     const r = left[Math.floor((rnd || Math.random)() * left.length)];
     s.relics[r.id] = (s.relics[r.id] || 0) + 1;
@@ -207,6 +208,43 @@
     return got;
   }
 
+
+  // --- Expeditions: from EXP_UNLOCK shafts, pay some minutes of current income to send a crew to a biome
+  // you have reached this run. They come back after a while (time away counts) with relics from that biome,
+  // or cash if that biome's relics are all at tier 5. One at a time; an expedition out keeps going if you sell.
+  const EXP_UNLOCK = 10;
+  const EXPS = {
+    scout: { name: 'Scouting Trip', secs: 900, finds: 1, mins: 4 },
+    deep: { name: 'Deep Expedition', secs: 3600, finds: 3, mins: 15 },
+  };
+  function expOpen(s) { return s.shafts.length >= EXP_UNLOCK || !!s.exp; }
+  function expCost(s, kind) { return Math.max(1000, potentialIncome(s) * 60 * EXPS[kind].mins * BAL.EXPC); }
+  function expReachable(s, b) { return b >= 0 && b < BIOMES.length && b * 5 < s.shafts.length; }
+  function startExp(s, kind, b) {
+    if (s.exp || !EXPS[kind] || s.shafts.length < EXP_UNLOCK || !expReachable(s, b)) return false;
+    const c = expCost(s, kind);
+    if (s.cash < c) return false;
+    s.cash -= c;
+    s.exp = { kind, b, site: s.site, t: EXPS[kind].secs, paid: c };
+    return true;
+  }
+  // Advance the expedition by dt seconds; returns {exp, relics, cash} when it comes back.
+  function tickExp(s, dt, rnd) {
+    const e = s.exp;
+    if (!e) return null;
+    e.t -= dt;
+    if (e.t > 0) return null;
+    s.exp = null;
+    s.stats.exps = (s.stats.exps || 0) + 1;
+    const relics = [];
+    let cash = 0;
+    for (let k = 0; k < EXPS[e.kind].finds; k++) {
+      const g = grantRelic(s, e.b, rnd, e.site);
+      if (g) relics.push(g); else cash += (e.paid || 0) * 1.5;
+    }
+    if (cash) earn(s, cash);
+    return { exp: e, relics, cash };
+  }
 
   // --- Mine events (active play only; spawned by the page, never offline) ---
   // vein: instant cash worth 2 minutes of full income. lantern: a guaranteed relic find in that biome.
@@ -362,6 +400,8 @@
     { id: 'wing1', name: 'Grand Opening', desc: 'Open a museum wing', test: s => wingCount(s) >= 1 },
     { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
     { id: 'wing7', name: 'The Whole Collection', desc: 'Open all 7 Home Valley wings', test: s => wingCount(s, 0) >= 7 },
+    { id: 'exp1', name: 'Base Camp', desc: 'Bring back an expedition', test: s => (s.stats.exps || 0) >= 1 },
+    { id: 'exp10', name: 'Trailblazer', desc: 'Bring back 10 expeditions', test: s => (s.stats.exps || 0) >= 10 },
     { site: 1, id: 'frelic', name: 'Snowed In', desc: 'Own all 21 Frostpeak relics', test: s => FROST_RELIC_LIST.every(r => s.relics[r.id]) },
     { site: 1, id: 'icehall', name: 'Ice Hall', desc: 'Open all 7 Frostpeak wings', test: s => wingCount(s, 1) >= 7 },
     { site: 1, id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
@@ -411,6 +451,7 @@
       stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
       relics: {},
       site: 0, nextSite: 0, // current mine site, and the one the next mine opens at
+      exp: null, // expedition out: {kind, b, site, t, paid}
       wings: {}, // museum wings opened, by biome index (kept through selling)
       lastSeen: now || 0,
       settings: { muted: false },
@@ -432,6 +473,9 @@
     if (c && (typeof c !== 'object' || !CONTRACT_KINDS[c.kind] || (c.kind === 'level' && !s.shafts[c.i]))) s.contract = null;
     if (typeof s.contractWait !== 'number' || !isFinite(s.contractWait)) s.contractWait = CONTRACT_FIRST;
     if (!s.wings || typeof s.wings !== 'object') s.wings = {};
+    const e = s.exp;
+    if (e && (typeof e !== 'object' || !EXPS[e.kind] || !isFinite(e.t) || !(e.b >= 0 && e.b < 7) || (e.site !== 0 && e.site !== 1))) s.exp = null;
+    if (s.exp === undefined) s.exp = null;
     if (!SITES[s.site]) s.site = 0;
     if (!SITES[s.nextSite]) s.nextSite = 0;
     applySite(s);
@@ -619,20 +663,21 @@
   function applyOffline(s, now) {
     const away = Math.max(0, (now - (s.lastSeen || now)) / 1000);
     s.lastSeen = now;
-    if (away < 60) return { earned: 0, seconds: away, capped: false };
+    if (away < 60) return { earned: 0, seconds: away, capped: false, exp: tickExp(s, away) };
     const cap = offlineCapHours(s) * 3600;
     const secs = Math.min(away, cap);
     const inc = automatedIncome(s);
     const earned = inc * secs;
+    const exp = tickExp(s, away);
     if (earned > 0) { earn(s, earned); s.stats.offlineCollects++; }
-    else if (away >= 300 && s.shafts.length) return { earned: 0, seconds: secs, away, capped: false, noAuto: true };
+    else if (away >= 300 && s.shafts.length) return { earned: 0, seconds: secs, away, capped: false, noAuto: true, exp };
     // Relics found while away: expected count per biome, capped at 3 per biome per return.
     const relics = [];
     for (const b of relicBiomes(s)) {
       const n = Math.min(3, Math.floor(secs / relicMean(s, b) + Math.random()));
       for (let k = 0; k < n; k++) { const g = grantRelic(s, b); if (g) relics.push(g); }
     }
-    return { earned, seconds: secs, away, capped: away > cap, relics };
+    return { earned, seconds: secs, away, capped: away > cap, relics, exp };
   }
 
   function checkAch(s) {
@@ -674,7 +719,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, RELICS, RELIC_LIST, FROST_RELICS, FROST_RELIC_LIST, ALL_RELICS, relicSet, relicById, wingKey, wingOpen, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, wingCost, wingCount, wingMult, wingReady, openWing, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
+    step, applyOffline, EXPS, EXP_UNLOCK, expOpen, expCost, expReachable, startExp, tickExp, checkAch, RELICS, RELIC_LIST, FROST_RELICS, FROST_RELIC_LIST, ALL_RELICS, relicSet, relicById, wingKey, wingOpen, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, wingCost, wingCount, wingMult, wingReady, openWing, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
     CONTRACT_KINDS, CONTRACT_FIRST, CONTRACT_GAP, CONTRACT_OFFER, contractEligible, makeContract, contractProgress, acceptContract, skipContract, tickContract,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

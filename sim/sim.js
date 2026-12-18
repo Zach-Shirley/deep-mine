@@ -15,6 +15,21 @@ const EAGER = process.env.EAGER === undefined ? 1 : +process.env.EAGER; // defau
 const SITE = +(process.env.SITE || 0); // 1 = sell into Frostpeak once it opens
 if (process.env.FROST) Object.assign(DM.SITES[1], JSON.parse(process.env.FROST)); // test-only site tuning
 const NOWING = +(process.env.NOWING || 0); // 1 = never open museum wings (to measure their effect)
+const NOEXP = +(process.env.NOEXP || 0); // 1 = never send expeditions (to measure their effect)
+const EXPF = +(process.env.EXPF || 0.3); // send one when its price is at most this share of cash
+// Expedition target: the reached biome of this site whose relic set is least complete (fewest found, then fewest tiers).
+function expTarget(s) {
+  let best = -1, bk = Infinity;
+  for (let b = 0; b < 7; b++) {
+    if (!DM.expReachable(s, b)) continue;
+    const set = DM.relicSet(s.site)[b];
+    const found = set.filter(r => s.relics[r.id]).length, tiers = set.reduce((a, r) => a + (s.relics[r.id] || 0), 0);
+    if (tiers >= 15) continue;
+    const k = found * 100 + tiers;
+    if (k < bk) { bk = k; best = b; }
+  }
+  return best;
+}
 const QUIET = process.argv.includes('--quiet');
 
 function soft(s) {
@@ -49,9 +64,14 @@ function chaseContract(s) {
     if (DM.multiCost(s, what, i, tgt - cur) <= s.cash) DM.upgrade(s, what, i, tgt - cur);
   } else if (c.kind === 'open' && s.cash >= DM.shaftUnlockCost(s.shafts.length)) DM.openShaft(s);
 }
+let active_ = true;
 function decide(s) {
   let bought = 0;
   chaseContract(s);
+  if (!NOEXP && !s.exp && s.shafts.length >= DM.EXP_UNLOCK) {
+    const kind = active_ ? 'scout' : 'deep', b = expTarget(s);
+    if (b >= 0 && DM.expCost(s, kind) <= s.cash * EXPF) DM.startExp(s, kind, b);
+  }
   for (let guard = 0; guard < 2000; guard++) {
     if (s.shafts.length && !s.shafts[0].foreman && s.cash >= DM.foremanCost(s, 'shaft', 0)) { DM.hireForeman(s, 'shaft', 0); bought++; continue; }
     if (!s.lift.foreman && s.shafts.length && s.cash >= DM.LIFT_FOREMAN) { DM.hireForeman(s, 'lift'); bought++; continue; }
@@ -97,6 +117,7 @@ function run() {
   let t = 0;
   let evWait = DM.EVENT_FIRST[0] + Math.random() * (DM.EVENT_FIRST[1] - DM.EVENT_FIRST[0]);
   const ctStats = { offered: 0, done: 0, failed: 0, cash: 0 };
+  const expStats = { n: 0, relics: 0 };
   const evStats = { spawned: 0, vein: 0, lantern: 0, buyer: 0, cash: 0 };
   for (; t < total; t += dt) {
     const active = t < ACTIVE_MIN * 60;
@@ -129,6 +150,8 @@ function run() {
       if (s.contract && s.contract.accepted) chaseContract(s);
     }
     DM.step(s, dt);
+    active_ = active;
+    { const r = DM.tickExp(s, dt); if (r) { expStats.n++; expStats.relics += r.relics.length; } }
     if (t >= nextCheck) {
       nextCheck = t + (active ? CHECK : Math.max(CHECK, 300));
       decide(s);
@@ -153,6 +176,7 @@ function run() {
   console.log('---');
   if (CATCH) console.log(`events: ${evStats.spawned} spawned, caught vein ${evStats.vein} / lantern ${evStats.lantern} / buyer ${evStats.buyer}`);
   if (CONTRACTS) console.log(`contracts: ${ctStats.offered} taken (level ${ctStats.level || 0}, stage ${ctStats.stage || 0}, earn ${ctStats.earn || 0}, dig ${ctStats.dig || 0}, open ${ctStats.open || 0}), done ${ctStats.done}, failed ${ctStats.failed}`);
+  if (!NOEXP) console.log(`expeditions: ${expStats.n} back, ${expStats.relics} relics`);
   console.log(`relics: ${Object.keys(s.relics).length}/${DM.ALL_RELICS.length} kinds (frost ${DM.FROST_RELIC_LIST.filter(r => s.relics[r.id]).length}), ${DM.relicTiers(s)} tiers, ×${DM.relicMult(s).toFixed(2)}; museum wings ${DM.wingCount(s, 0)}+${DM.wingCount(s, 1)} ice ×${DM.wingMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };

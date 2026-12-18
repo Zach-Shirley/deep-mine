@@ -129,3 +129,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (max-width: 420px) { #toasts { top: calc(98px + env(safe-area-inset-top)); } }
 .item button.owned { background: #3a4a3a; color: #cfe8c8; }
 .label small { background: #0007; padding: 0 5px; border-radius: 6px; }
+
+/* buttons re-render their insides often; keep the button itself as the tap target so no tap is lost */
+button * { pointer-events: none; }

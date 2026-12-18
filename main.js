@@ -179,7 +179,9 @@
     const half = (W - 16) / 2;
     const mk = (x, name) => {
       const box = el('div', '', sr); Object.assign(box.style, { position: 'absolute', left: x + 'px', width: (half - 4) + 'px', top: (GROUND + 4) + 'px', bottom: '0px' });
-      const lab = el('div', 'label', box); lab.style.left = '2px'; lab.style.top = '0px';
+      const lab = el('div', 'label', box); lab.style.top = '0px';
+      // Elevator label sits right of the lift shaft so it never covers the cage; Warehouse label hugs the right edge.
+      if (name === 'lift') lab.style.left = (LIFT_X + LIFT_W - 2) + 'px'; else { lab.style.left = 'auto'; lab.style.right = '2px'; }
       const ctr = el('div', 'ctrls', box); ctr.style.left = '0px'; ctr.style.right = '0px'; ctr.style.bottom = '8px';
       const up = el('button', 'up', ctr); const fm = el('button', 'fm', ctr); fm.style.width = '72px';
       return { lab, up, fm, name };
@@ -301,10 +303,21 @@
     f.style.left = (e.clientX - 20) + 'px'; f.style.top = (e.clientY - 20) + 'px'; f.style.position = 'fixed';
     setTimeout(() => f.remove(), 900);
   }
-  function toast(html) {
-    const t = el('div', 'toast', $('toasts'), html);
-    setTimeout(() => t.remove(), 3800);
-    while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  // Toasts queue: one at a time on phones (three on wider screens); a pile-up merges into one card.
+  const toastQ = [];
+  function toast(html) { toastQ.push(html); pumpToasts(); }
+  function pumpToasts() {
+    const box = $('toasts'), max = W <= 420 ? 1 : 3;
+    while (box.children.length < max && toastQ.length) {
+      let html;
+      if (toastQ.length > 2) {
+        const cnt = new Map(); for (const m of toastQ.splice(0)) cnt.set(m, (cnt.get(m) || 0) + 1);
+        const all = [...cnt].map(([m, k]) => k > 1 ? m + ' <b>×' + k + '</b>' : m);
+        html = all.slice(0, 3).join('<br>') + (all.length > 3 ? '<br><small>+' + (all.length - 3) + ' more</small>' : '');
+      } else html = toastQ.shift();
+      const t = el('div', 'toast', box, html);
+      setTimeout(() => { t.remove(); pumpToasts(); }, 3800);
+    }
   }
 
   // ---------- UI refresh ----------
@@ -1180,5 +1193,5 @@
   showOffline(offlineInfo);
 
   // Test hook
-  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf, spawnEvent, get ev() { return ev; } };
+  window.__dm = { get s() { return s; }, DM, save, setPause, showSell, showShop, showAch, step: dt => DM.step(s, dt), rebuild: () => buildRows(true), perf, spawnEvent, toast, get ev() { return ev; } };
 })();

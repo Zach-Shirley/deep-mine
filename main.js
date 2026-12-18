@@ -414,12 +414,18 @@
     else if (sh0 && !sh0.foreman && sh0.work <= 0 && sh0.stash < 5 && s.surface < 5 && s.runEarned < 200) step = 'shaft';
     else if (sh0 && !s.lift.foreman && s.lift.work <= 0 && sh0.stash > 0.5 && s.runEarned < 400) step = 'lift';
     else if (sh0 && !s.wh.foreman && s.wh.work <= 0 && s.surface > 0.5 && s.runEarned < 400) step = 'wh';
-    // Stalled: nothing runs on its own (idle ◆0/s) and nobody is working. Point at the stage that
-    // needs a tap: ore waiting below goes to the lift, ore at the top to the warehouse, else the first shaft without a foreman.
+    // Nothing runs on its own (idle ◆0/s). If some foremen are hired and the missing one is affordable,
+    // point at it (elevator, then warehouse, then shaft 1). Otherwise, when nobody is working, point at the
+    // stage that needs a tap: ore waiting below → elevator, ore at the top → warehouse, else the first shaft without a foreman.
     let row = step === 'shaft' ? 0 : -1, rowText = 'Tap the miners!';
+    let liftTxt = 'Tap the elevator!', whTxt = 'Tap the warehouse!';
     if (!step && n > 0 && DM.automatedIncome(s) <= 0) {
-      const anyWork = s.shafts.some(x => x.work > 0) || s.lift.work > 0 || s.wh.work > 0;
-      if (!anyWork) {
+      const hire = 'Hire a foreman to earn while away ↓';
+      const someFm = s.lift.foreman || s.wh.foreman || s.shafts.some(x => x.foreman);
+      const gap = !s.lift.foreman ? 'lift' : !s.wh.foreman ? 'wh' : null;
+      if (someFm && gap && DM.foremanCost(s, gap) <= s.cash) { step = gap; if (gap === 'lift') liftTxt = hire; else whTxt = hire; }
+      else if (someFm && !gap && DM.foremanCost(s, 'shaft', 0) <= s.cash) { row = 0; rowText = hire; }
+      else if (!(s.shafts.some(x => x.work > 0) || s.lift.work > 0 || s.wh.work > 0)) {
         const i = s.shafts.findIndex(x => !x.foreman);
         const stash = s.shafts.reduce((a, x) => a + x.stash, 0);
         if (!s.lift.foreman && stash > 0.5) step = 'lift';
@@ -428,8 +434,13 @@
       }
     }
     rowEls.forEach((r, i) => { r.hint.classList.toggle('hidden', i !== row); if (i === row) r.hint.textContent = rowText; });
-    surfEls.liftHint.classList.toggle('hidden', step !== 'lift');
-    surfEls.whHint.classList.toggle('hidden', step !== 'wh');
+    // the foreman button the hire hint means gets a pulsing glow
+    const hiring = t => t.startsWith('Hire a foreman to');
+    surfEls.L.fm.classList.toggle('nudge', step === 'lift' && hiring(liftTxt));
+    surfEls.Wh.fm.classList.toggle('nudge', step === 'wh' && hiring(whTxt));
+    rowEls.forEach((r, i) => r.fm.classList.toggle('nudge', i === row && hiring(rowText)));
+    surfEls.liftHint.classList.toggle('hidden', step !== 'lift'); surfEls.liftHint.textContent = liftTxt;
+    surfEls.whHint.classList.toggle('hidden', step !== 'wh'); surfEls.whHint.textContent = whTxt;
   }
 
   // ---------- Drawing ----------

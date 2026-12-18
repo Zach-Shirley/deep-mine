@@ -54,6 +54,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .warn { color: #ff8a6a; }
 .hint { position: absolute; font-size: 12px; font-weight: 800; color: #fff; background: #d2462c; padding: 3px 8px; border-radius: 10px;
   pointer-events: none; animation: bob .8s ease-in-out infinite alternate; box-shadow: 0 2px 0 #0007; white-space: nowrap; }
+button.nudge { animation: nudge .9s ease-in-out infinite alternate; }
+@keyframes nudge { from { box-shadow: 0 0 0 0 #ffe06600, 0 3px 0 #0006; } to { box-shadow: 0 0 0 4px #ffe066cc, 0 3px 0 #0006; } }
 @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
 
 .digRow .open { white-space: nowrap; position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; padding: 9px 16px; font-size: 15px; background: #c2702a; color: #fff; text-align: center; }

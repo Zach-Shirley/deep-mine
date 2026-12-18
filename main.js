@@ -303,11 +303,11 @@
     f.style.left = (e.clientX - 20) + 'px'; f.style.top = (e.clientY - 20) + 'px'; f.style.position = 'fixed';
     setTimeout(() => f.remove(), 900);
   }
-  // Toasts queue: one at a time on phones (three on wider screens); a pile-up merges into one card.
+  // Toasts queue: one at a time on phones and short landscape screens (three otherwise); a pile-up merges into one card.
   const toastQ = [];
   function toast(html) { toastQ.push(html); pumpToasts(); }
   function pumpToasts() {
-    const box = $('toasts'), max = W <= 420 ? 1 : 3;
+    const box = $('toasts'), max = W <= 420 || H <= 500 ? 1 : 3;
     while (box.children.length < max && toastQ.length) {
       let html;
       if (toastQ.length > 2) {
@@ -489,7 +489,7 @@
     rect(cx - 5, top + 4, 10, 6, '#b39a5a');
     const due = wingAffordable() >= 0;
     for (let b = 0; b < DM.BIOMES.length; b++) {
-      const colX = x + 5 + b * 11, open = !!s.wings[b], ready = DM.wingReady(s, b);
+      const colX = x + 5 + b * 11, open = DM.wingOpen(s, b), ready = DM.wingReady(s, b);
       rect(colX, top + 18, 5, floor - 10 - top - 18, open ? DM.BIOMES[b].accent : '#9b9480');
       if (open) { ctx.globalAlpha = 0.25 + 0.12 * Math.sin(at * 2 + b); rect(colX - 3, top + 18, 11, floor - 10 - top - 18, DM.BIOMES[b].accent); ctx.globalAlpha = 1; }
       else if (ready && due) { ctx.globalAlpha = 0.4 + 0.4 * Math.sin(at * 6); rect(colX - 1, top + 18, 7, 4, '#ffd23f'); ctx.globalAlpha = 1; }
@@ -504,7 +504,7 @@
     if (due) { ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('NEW WING!', cx, top - 4 + Math.sin(at * 4) * 2); }
   }
   // First biome whose wing can be opened now, or -1.
-  function wingAffordable() { for (let b = 0; b < DM.BIOMES.length; b++) if (DM.wingReady(s, b) && s.cash >= DM.wingCost(b)) return b; return -1; }
+  function wingAffordable() { for (const site of [0, 1]) for (let b = 0; b < 7; b++) if (DM.wingReady(s, b, site) && s.cash >= DM.wingCost(b)) return b; return -1; }
 
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1, 7), 16);
@@ -979,12 +979,12 @@
     if (b.dataset.site != null) { s.nextSite = +b.dataset.site; sfx.kick(); save(); showSell(); }
     if (b.id === 'okOff') closeModal();
     if (b.dataset.wing != null) {
-      const wb = +b.dataset.wing;
-      if (DM.openWing(s, wb)) {
+      const wb = +b.dataset.wing, ws = +(b.dataset.wsite || 0), WB = DM.SITES[ws].biomes[wb];
+      if (DM.openWing(s, wb, ws)) {
         sfx.biome(); DM.checkAch(s).forEach(a => toast('🏆 <b>' + a.name + '</b> ' + a.desc));
-        toast('🏛 <b>' + DM.BIOMES[wb].name + ' Wing opened!</b> Ore sells ×' + DM.BAL.WING + ' forever.');
-        floatText(museumX(), GROUND - 70, '🏛 ×' + DM.BAL.WING, DM.BIOMES[wb].accent, true);
-        for (let k = 0; k < 24; k++) particles.push({ x: museumX(), y: GROUND - 40, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 300, life: 1, c: DM.BIOMES[wb].accent, sz: 4 });
+        toast('🏛 <b>' + WB.name + ' Wing opened!</b> Ore sells ×' + DM.BAL.WING + ' forever.');
+        floatText(museumX(), GROUND - 70, '🏛 ×' + DM.BAL.WING, WB.accent, true);
+        for (let k = 0; k < 24; k++) particles.push({ x: museumX(), y: GROUND - 40, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 300, life: 1, c: WB.accent, sz: 4 });
         afterBuy(); showAch(); save();
       } else sfx.no();
     }
@@ -994,36 +994,55 @@
   function relicFound(g) {
     sfx.big();
     toast('💎 <b>Relic found: ' + g.relic.name + '</b>' + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '') + ' · +5% ore sales forever');
-    if (g.tier === 1 && DM.wingReady(s, g.relic.biome)) setTimeout(() => toast('🏛 <b>Set complete!</b> The ' + DM.BIOMES[g.relic.biome].name + ' Wing can open at the museum (🏆).'), 1200);
+    if (g.tier === 1 && DM.wingReady(s, g.relic.biome, g.relic.site)) setTimeout(() => toast('🏛 <b>Set complete!</b> The ' + DM.SITES[g.relic.site].biomes[g.relic.biome].name + ' Wing can open at the museum (🏆).'), 1200);
+    else if (g.relic.site === 1 && g.tier === 1 && DM.FROST_RELIC_LIST.filter(r => s.relics[r.id]).length === 1) setTimeout(() => toast('❄ <b>A Frostpeak relic!</b> Frostpeak has 21 relics of its own and an Ice Hall at the museum.'), 1200);
     else if (Object.keys(s.relics).length === 1 && g.tier === 1) setTimeout(() => toast('🏛 A <b>museum</b> went up next to the mine. Tap it to see your relics.'), 1200);
     const sh = s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome);
     if (sh >= 0) floatText(TUN_X + 90, rowY(sh) + TUN_FLOOR - 50, '💎 ' + g.relic.name, DM.BIOMES[g.relic.biome].accent, true);
     if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
     afterBuy();
   }
-  const HB = DM.SITES[0].biomes; // relics and museum wings are named after the Home Valley depth bands
-  function museumHtml() {
-    let h = (frost() ? '<p class="p">❄ You are digging at Frostpeak. Relics belong to depth bands, so Frostpeak\'s shafts turn up the same relics as the Home Valley band at that depth (Snowcap ↔ Topsoil, Blue Ice ↔ Granite Deep, and so on).</p>' : '') + '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p><div class="shop">';
-    for (let b = 0; b < HB.length; b++) {
-      const B = HB[b], seen = s.stats.bestShafts > b * 5;
-      const have = DM.RELICS[b].filter(r => s.relics[r.id]).length;
+  // Each site has its own relics and its own museum wings (Home Valley wings, Frostpeak's Ice Hall).
+  const frostKnown = () => DM.siteOpen(s, 1) || s.site === 1 || DM.FROST_RELIC_LIST.some(r => s.relics[r.id]);
+  function siteSeen(site, b) { return site === 1 ? (s.site === 1 && s.shafts.length > b * 5) || DM.FROST_RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 1) : s.stats.bestShafts > b * 5; }
+  function wingRows(site) {
+    const SB = DM.SITES[site].biomes;
+    let h = '';
+    for (let b = 0; b < SB.length; b++) {
+      const B = SB[b], seen = siteSeen(site, b), open = DM.wingOpen(s, b, site), ready = DM.wingReady(s, b, site);
+      const have = DM.relicSet(site)[b].filter(r => s.relics[r.id]).length;
       const name = seen ? B.name + ' Wing' : 'Unknown Wing';
       let btn;
-      if (s.wings[b]) btn = '<button class="owned" disabled>Open ✓</button>';
-      else if (DM.wingReady(s, b)) btn = '<button data-wing="' + b + '"' + (s.cash >= DM.wingCost(b) ? '' : ' class="no"') + '>◆' + DM.fmt(DM.wingCost(b)) + '</button>';
+      if (open) btn = '<button class="owned" disabled>Open ✓</button>';
+      else if (ready) btn = '<button data-wing="' + b + '" data-wsite="' + site + '"' + (s.cash >= DM.wingCost(b) ? '' : ' class="no"') + '>◆' + DM.fmt(DM.wingCost(b)) + '</button>';
       else btn = '<button class="no" disabled>' + have + '/3 relics</button>';
-      h += '<div class="item"><div class="t"><b style="color:' + (s.wings[b] || DM.wingReady(s, b) ? B.accent : 'inherit') + '">' + name + '</b><span>' + (s.wings[b] ? 'On display. ×' + DM.BAL.WING + ' ore sales.' : DM.wingReady(s, b) ? 'All three relics found. Open the wing!' : 'Needs all three relics from ' + (seen ? B.name : 'deeper down') + '.') + '</span></div>' + btn + '</div>';
+      h += '<div class="item"><div class="t"><b style="color:' + (open || ready ? B.accent : 'inherit') + '">' + name + '</b><span>' + (open ? 'On display. ×' + DM.BAL.WING + ' ore sales.' : ready ? 'All three relics found. Open the wing!' : 'Needs all three relics from ' + (seen ? B.name : 'deeper down') + (site === 1 ? ' at Frostpeak' : '') + '.') + '</span></div>' + btn + '</div>';
+    }
+    return h;
+  }
+  function museumHtml() {
+    const fk = frostKnown();
+    let h = '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p>';
+    const order = s.site === 1 ? [1, 0] : (fk ? [0, 1] : [0]);
+    for (const site of order) h += (fk ? '<h3 class="mh">' + (site === 1 ? '❄ Ice Hall · Frostpeak' : '⛰ Home Valley wings') + ' <small>' + DM.wingCount(s, site) + '/7</small></h3>' : '') + '<div class="shop">' + wingRows(site) + '</div>';
+    return h;
+  }
+  function relicCards(site) {
+    let h = '<div class="ach">';
+    const SB = DM.SITES[site].biomes;
+    for (const r of [].concat.apply([], DM.relicSet(site))) {
+      const t = s.relics[r.id] || 0, B = SB[r.biome];
+      h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + (siteSeen(site, r.biome) ? B.name : 'Deeper down')) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
     }
     return h + '</div>';
   }
   function relicHtml() {
-    const kinds = Object.keys(s.relics).length;
-    let h = '<p class="p">💎 Relics: ' + kinds + ' of ' + DM.RELIC_LIST.length + ' found · ' + DM.relicTiers(s) + ' of ' + (DM.RELIC_LIST.length * DM.RELIC_MAX) + ' tiers · ore sells ×' + DM.relicMult(s).toFixed(2) + '. Shafts with a foreman turn them up now and then; repeat finds raise the tier. Relics stay when you sell the mine.</p><div class="ach">';
-    for (const r of DM.RELIC_LIST) {
-      const t = s.relics[r.id] || 0, B = HB[r.biome];
-      h += '<div class="' + (t ? 'got' : '') + '"><b style="color:' + (t ? B.accent : 'inherit') + '">' + (t ? '💎 ' + r.name : '❔ ' + (s.stats.bestShafts > r.biome * 5 ? B.name : 'Deeper down')) + '</b>' + (t ? '★'.repeat(t) + '☆'.repeat(DM.RELIC_MAX - t) : 'Not found yet') + '</div>';
-    }
-    return h + '</div>';
+    const fk = frostKnown(), list = fk ? DM.ALL_RELICS : DM.RELIC_LIST;
+    const kinds = list.filter(r => s.relics[r.id]).length;
+    let h = '<p class="p">💎 Relics: ' + kinds + ' of ' + list.length + ' found · ' + DM.relicTiers(s) + ' of ' + (list.length * DM.RELIC_MAX) + ' tiers · ore sells ×' + DM.relicMult(s).toFixed(2) + '. Shafts with a foreman turn them up now and then; repeat finds raise the tier. Relics stay when you sell the mine.' + (fk ? ' Each site digs up its own relics.' : '') + '</p>';
+    const order = s.site === 1 ? [1, 0] : (fk ? [0, 1] : [0]);
+    for (const site of order) h += (fk ? '<h3 class="mh">' + (site === 1 ? '❄ Frostpeak relics' : '⛰ Home Valley relics') + '</h3>' : '') + relicCards(site);
+    return h;
   }
   function showAch() {
     modalKind = 'ach';

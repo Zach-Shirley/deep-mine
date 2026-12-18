@@ -60,7 +60,7 @@ function decide(s) {
     for (let i = 1; i < s.shafts.length; i++) if (!s.shafts[i].foreman && s.cash >= DM.foremanCost(s, 'shaft', i)) { DM.hireForeman(s, 'shaft', i); hired = true; bought++; break; }
     if (hired) continue;
     let wing = false;
-    if (!NOWING) for (let b = 0; b < DM.BIOMES.length; b++) if (DM.wingReady(s, b) && s.cash >= DM.wingCost(b)) { DM.openWing(s, b); wing = true; bought++; break; }
+    if (!NOWING) for (const site of [0, 1]) { for (let b = 0; b < 7; b++) if (DM.wingReady(s, b, site) && s.cash >= DM.wingCost(b)) { DM.openWing(s, b, site); wing = true; bought++; break; } if (wing) break; }
     if (wing) continue;
     if (EAGER && s.shafts.length < DM.NSHAFTS && s.cash >= DM.shaftUnlockCost(s.shafts.length)) { DM.openShaft(s); bought++; continue; }
     for (const u of DM.SHOP) if ((u.kind === 'offline' || u.kind === 'tap') && !s.shop[u.id] && s.shafts.length >= u.at && s.cash >= DM.shopCost(u) * 3) { DM.buyShop(s, u.id); bought++; }
@@ -153,7 +153,7 @@ function run() {
   console.log('---');
   if (CATCH) console.log(`events: ${evStats.spawned} spawned, caught vein ${evStats.vein} / lantern ${evStats.lantern} / buyer ${evStats.buyer}`);
   if (CONTRACTS) console.log(`contracts: ${ctStats.offered} taken (level ${ctStats.level || 0}, stage ${ctStats.stage || 0}, earn ${ctStats.earn || 0}, dig ${ctStats.dig || 0}, open ${ctStats.open || 0}), done ${ctStats.done}, failed ${ctStats.failed}`);
-  console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}; museum wings ${DM.wingCount(s)}/${DM.BIOMES.length} ×${DM.wingMult(s).toFixed(2)}`);
+  console.log(`relics: ${Object.keys(s.relics).length}/${DM.ALL_RELICS.length} kinds (frost ${DM.FROST_RELIC_LIST.filter(r => s.relics[r.id]).length}), ${DM.relicTiers(s)} tiers, ×${DM.relicMult(s).toFixed(2)}; museum wings ${DM.wingCount(s, 0)}+${DM.wingCount(s, 1)} ice ×${DM.wingMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };
 }

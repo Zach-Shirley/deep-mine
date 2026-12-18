@@ -147,8 +147,22 @@
     ['Sun Idol', 'Glyph Tablet', 'Crown of the Deep'],
     ['Core Compass', 'Star Seed', 'Heart of the World'],
     ['Fallen Star', 'Comet Tail', 'Brass Orrery'],
-  ].map((names, b) => names.map((name, k) => ({ id: 'r' + b + k, name, biome: b })));
+  ].map((names, b) => names.map((name, k) => ({ id: 'r' + b + k, name, biome: b, site: 0 })));
   const RELIC_LIST = [].concat.apply([], RELICS);
+  // Frostpeak digs up its own relics (ids f<biome><k>), with its own Ice Hall wings at the museum.
+  const FROST_RELICS = [
+    ['Snow Goggles', 'Frozen Pinecone', 'Ice Axe Head'],
+    ['Blue Ice Bead', 'Frost Fern Print', 'Lost Mitten'],
+    ['Lake Pearl', 'Bone Skate', 'Fishing Charm'],
+    ['Steam Whistle', 'Sulfur Rose', 'Vent Opal'],
+    ['Tusk Carving', 'Woolly Tuft', 'Ancient Spearhead'],
+    ['Glacier Eye', 'Frozen Clock', 'Ice Crown'],
+    ['Aurora Shard', 'Night Lantern', 'Sky Loom'],
+  ].map((names, b) => names.map((name, k) => ({ id: 'f' + b + k, name, biome: b, site: 1 })));
+  const FROST_RELIC_LIST = [].concat.apply([], FROST_RELICS);
+  const ALL_RELICS = RELIC_LIST.concat(FROST_RELIC_LIST);
+  function relicSet(site) { return site === 1 ? FROST_RELICS : RELICS; }
+  function relicById(id) { return ALL_RELICS.find(r => r.id === id); }
   const RELIC_MAX = 5, RELIC_BONUS = 0.05;
   const RELIC_MEAN = 900; // base seconds between finds per biome; grows with that biome's collection
   function relicTiers(s) { let t = 0; for (const k in s.relics) t += s.relics[k]; return t; }
@@ -158,9 +172,9 @@
     for (let i = 0; i < s.shafts.length; i++) if (s.shafts[i].foreman) { const b = biomeOf(i); if (set.indexOf(b) < 0) set.push(b); }
     return set;
   }
-  function biomeTiers(s, b) { let t = 0; for (const r of RELICS[b]) t += s.relics[r.id] || 0; return t; }
+  function biomeTiers(s, b) { let t = 0; for (const r of relicSet(s.site)[b]) t += s.relics[r.id] || 0; return t; }
   function relicMean(s, b) { return RELIC_MEAN * (1 + biomeTiers(s, b)) / siteOf(s).relic; }
-  function biomeRelicsLeft(s, b) { return RELICS[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
+  function biomeRelicsLeft(s, b) { return relicSet(s.site)[b].filter(r => (s.relics[r.id] || 0) < RELIC_MAX); }
   function grantRelic(s, b, rnd) {
     const left = biomeRelicsLeft(s, b);
     if (!left.length) return null;
@@ -172,13 +186,17 @@
   // --- Museum: each biome's wing opens once all 3 of its relics are found, for a cash price.
   // Open wings are kept forever (like relics) and each adds ×WING_MULT to ore sales.
   function wingCost(b) { return BAL.WINGC * shaftUnlockCost(Math.min(NSHAFTS - 1, b * 5 + 6)); }
-  function wingCount(s) { let n = 0; for (const k in s.wings) if (s.wings[k]) n++; return n; }
+  function wingCount(s, site) { let n = 0; for (const k in s.wings) if (s.wings[k] && (site == null || (k[0] === 'f') === (site === 1))) n++; return n; }
   function wingMult(s) { return Math.pow(BAL.WING, wingCount(s)); }
-  function wingReady(s, b) { return !s.wings[b] && RELICS[b].every(r => (s.relics[r.id] || 0) >= 1); }
-  function openWing(s, b) {
-    if (!wingReady(s, b) || s.cash < wingCost(b)) return false;
+  // Home wings are keyed by biome index (as saved since layer 10); Ice Hall wings by 'f' + index.
+  function wingKey(site, b) { return site === 1 ? 'f' + b : String(b); }
+  function wingOpen(s, b, site) { return !!s.wings[wingKey(site == null ? s.site : site, b)]; }
+  function wingReady(s, b, site) { if (site == null) site = s.site; return !wingOpen(s, b, site) && relicSet(site)[b].every(r => (s.relics[r.id] || 0) >= 1); }
+  function openWing(s, b, site) {
+    if (site == null) site = s.site;
+    if (!wingReady(s, b, site) || s.cash < wingCost(b)) return false;
     s.cash -= wingCost(b);
-    s.wings[b] = 1;
+    s.wings[wingKey(site, b)] = 1;
     return true;
   }
   // Called from step: returns finds this tick.
@@ -334,7 +352,7 @@
     { id: 'relic1', name: 'Finders Keepers', desc: 'Find a relic', test: s => relicTiers(s) >= 1 },
     { id: 'relic9', name: 'Curator', desc: 'Own 9 different relics', test: s => Object.keys(s.relics).length >= 9 },
     { id: 'relic18', name: 'Museum of the Deep', desc: 'Own 18 different relics', test: s => Object.keys(s.relics).length >= 18 },
-    { id: 'relic21', name: 'Every Last One', desc: 'Own all 21 relics', test: s => Object.keys(s.relics).length >= 21 },
+    { id: 'relic21', name: 'Every Last One', desc: 'Own all 21 Home Valley relics', test: s => RELIC_LIST.every(r => s.relics[r.id]) },
     { id: 'relicmax', name: 'Polished', desc: 'Raise a relic to tier 5', test: s => Object.keys(s.relics).some(k => s.relics[k] >= RELIC_MAX) },
     { id: 'events10', name: 'Opportunist', desc: 'Catch 10 mine events', test: s => (s.stats.events || 0) >= 10 },
     { id: 'events50', name: 'Eagle Eye', desc: 'Catch 50 mine events', test: s => (s.stats.events || 0) >= 50 },
@@ -343,10 +361,12 @@
     { id: 'contract100', name: 'Company of Record', desc: 'Complete 100 contracts', test: s => (s.stats.contracts || 0) >= 100 },
     { id: 'wing1', name: 'Grand Opening', desc: 'Open a museum wing', test: s => wingCount(s) >= 1 },
     { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
-    { id: 'wing7', name: 'The Whole Collection', desc: 'Open every museum wing', test: s => wingCount(s) >= BIOMES.length },
+    { id: 'wing7', name: 'The Whole Collection', desc: 'Open all 7 Home Valley wings', test: s => wingCount(s, 0) >= 7 },
+    { id: 'frelic', name: 'Snowed In', desc: 'Own all 21 Frostpeak relics', test: s => FROST_RELIC_LIST.every(r => s.relics[r.id]) },
+    { id: 'icehall', name: 'Ice Hall', desc: 'Open all 7 Frostpeak wings', test: s => wingCount(s, 1) >= 7 },
     { id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
     { id: 'frost30', name: 'Deep Freeze', desc: 'Sell a mine at Frostpeak', test: s => (s.stats.frostSales || 0) >= 1 }, // id kept from layer 11 (was: 30 shafts at Frostpeak)
-    { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
+    { id: 'relicall', name: 'Collector Supreme', desc: 'Every Home Valley relic at tier 5', test: s => RELIC_LIST.every(r => (s.relics[r.id] || 0) >= RELIC_MAX) },
   ];
 
   // Depth achievements read in the current site's words: Frostpeak names its own bands.
@@ -654,7 +674,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, wingCost, wingCount, wingMult, wingReady, openWing, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
+    step, applyOffline, checkAch, RELICS, RELIC_LIST, FROST_RELICS, FROST_RELIC_LIST, ALL_RELICS, relicSet, relicById, wingKey, wingOpen, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, wingCost, wingCount, wingMult, wingReady, openWing, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
     CONTRACT_KINDS, CONTRACT_FIRST, CONTRACT_GAP, CONTRACT_OFFER, contractEligible, makeContract, contractProgress, acceptContract, skipContract, tickContract,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

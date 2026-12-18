@@ -69,8 +69,10 @@ function decide(s) {
   let bought = 0;
   chaseContract(s);
   if (!NOEXP && !s.exp && s.shafts.length >= DM.EXP_UNLOCK) {
-    const kind = active_ ? 'scout' : 'deep', b = expTarget(s);
-    if (b >= 0 && DM.expCost(s, kind) <= s.cash * EXPF) DM.startExp(s, kind, b);
+    // Active: scouts within a share of cash. Idle check-ins: time is scarce, so send whatever is affordable (deep first).
+    const b = expTarget(s), f = active_ ? EXPF : 1;
+    const kind = !active_ && DM.expCost(s, 'deep') <= s.cash ? 'deep' : 'scout';
+    if (b >= 0 && DM.expCost(s, kind) <= s.cash * f) DM.startExp(s, kind, b);
   }
   for (let guard = 0; guard < 2000; guard++) {
     if (s.shafts.length && !s.shafts[0].foreman && s.cash >= DM.foremanCost(s, 'shaft', 0)) { DM.hireForeman(s, 'shaft', 0); bought++; continue; }

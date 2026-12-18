@@ -757,12 +757,36 @@
     if (liftWorking() && full) { const c = topOreColor(); rect(x + 6, sy - 16, w - 12, 10, c); rect(x + 12, sy - 20, w - 24, 4, shade(c, 30)); }
   }
 
+  // Below the dig row: a glimpse of the next band's rock fading into the dark, with a sign saying
+  // where it starts (its name stays ??? until you've been that deep once); plain bedrock once all shafts are open.
+  function drawDeepPreview(y, n, b) {
+    const nb = n >= DM.NSHAFTS ? -1 : b + 1 < DM.BIOMES.length ? b + 1 : -1;
+    if (nb >= 0) { ctx.save(); ctx.translate(0, -SY()); ctx.fillStyle = tiles[nb]; ctx.fillRect(0, digY() + DIG, W, 160); ctx.restore(); }
+    else rect(0, y, W, 160, '#14100c');
+    // jagged seam between the bands, then darkness deepening downwards
+    const seam = nb >= 0 ? DM.BIOMES[nb].dark : '#0a0705';
+    for (let x = 0; x < W; x += 12) rect(x, y, 12, 4 + ((x * 7 + n * 3) % 5) * 2, seam);
+    for (let k = 0; k < 8; k++) { ctx.globalAlpha = 0.35 + k * 0.085; rect(0, y + 8 + k * 19, W, 20, '#0a0705'); }
+    ctx.globalAlpha = 1;
+    let line1, line2, col;
+    if (nb >= 0) {
+      const at0 = nb * 5 + 1, known = (s.stats.bestShafts || 0) >= at0, B = DM.BIOMES[nb];
+      line1 = '▼ ' + (known ? B.name : '???') + ' · shaft ' + at0;
+      line2 = (at0 - n - 1) + ' more shaft' + (at0 - n - 1 === 1 ? '' : 's') + ' to dig';
+      col = known ? B.accent : '#b8a890';
+    } else if (n < DM.NSHAFTS) {
+      line1 = '▼ The deepest band'; line2 = 'Shaft ' + DM.NSHAFTS + ' is the last one'; col = DM.BIOMES[b].accent;
+    } else return; // the dig row itself already says Bedrock / Permafrost
+    ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace';
+    ctx.fillStyle = '#000c'; ctx.fillText(line1, W / 2 + 1, y + 55); ctx.fillStyle = col; ctx.fillText(line1, W / 2, y + 54);
+    ctx.font = '11px monospace'; ctx.fillStyle = '#cbbfa8aa'; ctx.fillText(line2, W / 2, y + 72);
+  }
+
   function drawDigRow(sy) {
     const n = s.shafts.length;
     const b = DM.biomeOf(Math.min(DM.NSHAFTS - 1, n));
     ctx.save(); ctx.translate(0, -SY()); ctx.fillStyle = tiles[b]; ctx.fillRect(0, digY(), W, DIG + 160); ctx.restore();
-    rect(0, sy + DIG, W, 160, '#0a0705');
-    for (let x = 0; x < W; x += 24) rect(x, sy + DIG, 12, 8, '#1a120c');
+    drawDeepPreview(sy + DIG, n, b);
     if (n >= DM.NSHAFTS) return;
     // dig face with cracks by progress
     const cx = W / 2, cy = sy + 92;
@@ -789,10 +813,14 @@
       const n = s.shafts.length;
       ctx.save(); ctx.translate(OX, -st); // same pattern origin as the column, so the rock lines up
       for (let i = -1; i <= n; i++) {
-        const y0 = i < 0 ? GROUND : rowY(i), h = i < 0 ? SURF - GROUND : i === n ? DIG + 160 : ROW;
+        const y0 = i < 0 ? GROUND : rowY(i), h = i < 0 ? SURF - GROUND : i === n ? DIG : ROW;
         ctx.fillStyle = tiles[DM.biomeOf(Math.max(0, Math.min(DM.NSHAFTS - 1, i)))];
         ctx.fillRect(-OX, y0, FW, h);
       }
+      // the deep preview band continues into the margins
+      const nb = n >= DM.NSHAFTS ? -1 : DM.biomeOf(Math.min(DM.NSHAFTS - 1, n)) + 1;
+      ctx.fillStyle = nb > 0 && nb < DM.BIOMES.length ? tiles[nb] : '#14100c'; ctx.fillRect(-OX, digY() + DIG, FW, 160);
+      ctx.fillStyle = '#0a0705b3'; ctx.fillRect(-OX, digY() + DIG, FW, 160);
       ctx.restore();
       ctx.save(); ctx.translate(OX, 0); drawHills(-st, -OX, FW - OX); ctx.restore();
       rect(0, GROUND - st, FW, 8, frost() ? '#f4f8ff' : '#5fa83f'); rect(0, GROUND - st + 8, FW, 4, frost() ? '#b8cce0' : '#3f7a2a');

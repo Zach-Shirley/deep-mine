@@ -412,7 +412,20 @@
     else if (sh0 && !sh0.foreman && sh0.work <= 0 && sh0.stash < 5 && s.surface < 5 && s.runEarned < 200) step = 'shaft';
     else if (sh0 && !s.lift.foreman && s.lift.work <= 0 && sh0.stash > 0.5 && s.runEarned < 400) step = 'lift';
     else if (sh0 && !s.wh.foreman && s.wh.work <= 0 && s.surface > 0.5 && s.runEarned < 400) step = 'wh';
-    if (rowEls[0]) rowEls[0].hint.classList.toggle('hidden', step !== 'shaft');
+    // Stalled: nothing runs on its own (idle ◆0/s) and nobody is working. Point at the stage that
+    // needs a tap: ore waiting below goes to the lift, ore at the top to the warehouse, else the first shaft without a foreman.
+    let row = step === 'shaft' ? 0 : -1, rowText = 'Tap the miners!';
+    if (!step && n > 0 && DM.automatedIncome(s) <= 0) {
+      const anyWork = s.shafts.some(x => x.work > 0) || s.lift.work > 0 || s.wh.work > 0;
+      if (!anyWork) {
+        const i = s.shafts.findIndex(x => !x.foreman);
+        const stash = s.shafts.reduce((a, x) => a + x.stash, 0);
+        if (!s.lift.foreman && stash > 0.5) step = 'lift';
+        else if (!s.wh.foreman && s.surface > 0.5) step = 'wh';
+        else if (i >= 0) { row = i; rowText = 'Tap the miners, or hire a foreman'; }
+      }
+    }
+    rowEls.forEach((r, i) => { r.hint.classList.toggle('hidden', i !== row); if (i === row) r.hint.textContent = rowText; });
     surfEls.liftHint.classList.toggle('hidden', step !== 'lift');
     surfEls.whHint.classList.toggle('hidden', step !== 'wh');
   }
@@ -770,7 +783,7 @@
     ctx.globalAlpha = 1;
     let line1, line2, col;
     if (nb >= 0) {
-      const at0 = nb * 5 + 1, known = (s.stats.bestShafts || 0) >= at0, B = DM.BIOMES[nb];
+      const at0 = nb * 5 + 1, known = DM.siteBest(s, s.site) >= at0, B = DM.BIOMES[nb];
       line1 = '▼ ' + (known ? B.name : '???') + ' · shaft ' + at0;
       line2 = (at0 - n - 1) + ' more shaft' + (at0 - n - 1 === 1 ? '' : 's') + ' to dig';
       col = known ? B.accent : '#b8a890';
@@ -1070,7 +1083,7 @@
   }
   // Each site has its own relics and its own museum wings (Home Valley wings, Frostpeak's Ice Hall).
   const frostKnown = () => DM.siteOpen(s, 1) || s.site === 1 || DM.FROST_RELIC_LIST.some(r => s.relics[r.id]);
-  function siteSeen(site, b) { return site === 1 ? (s.site === 1 && s.shafts.length > b * 5) || DM.FROST_RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 1) : s.stats.bestShafts > b * 5 || DM.RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 0); }
+  function siteSeen(site, b) { return site === 1 ? DM.siteBest(s, 1) > b * 5 || DM.FROST_RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 1) : s.stats.bestShafts > b * 5 || DM.RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 0); }
   function wingRows(site) {
     const SB = DM.SITES[site].biomes;
     let h = '';

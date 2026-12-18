@@ -53,6 +53,7 @@
   ];
   const SITE_UNLOCK = 16; // best shafts ever opened before Frostpeak is on offer
   function siteOf(s) { return SITES[s.site] || SITES[0]; }
+  function siteBest(s, k) { const sb = s.stats.siteBest; return (sb && sb[k]) || 0; }
   function siteOpen(s, k) { return k === 0 || (k > 0 && k < SITES.length && s.stats.bestShafts >= SITE_UNLOCK); }
   function applySite(s) { const S = siteOf(s); BIOMES.splice(0, BIOMES.length, ...S.biomes); ORES.splice(0, ORES.length, ...S.ores); }
 
@@ -450,7 +451,7 @@
       prestiges: 0,
       totalEarned: 0, // across all runs (for deeds)
       ach: {},
-      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
+      stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, siteBest: { 0: 0, 1: 0 }, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
       relics: {},
       site: 0, nextSite: 0, // current mine site, and the one the next mine opens at
       exp: null, // expedition out: {kind, b, site, t, paid}
@@ -480,6 +481,11 @@
     if (s.exp === undefined) s.exp = null;
     if (!SITES[s.site]) s.site = 0;
     if (!SITES[s.nextSite]) s.nextSite = 0;
+    // deepest shaft per mine (added layer 20); older saves only kept one number for both
+    const sb = raw.stats && raw.stats.siteBest;
+    if (!sb || typeof sb !== 'object') s.stats.siteBest = { 0: s.stats.bestShafts, 1: s.site === 1 ? s.shafts.length : 0 };
+    else s.stats.siteBest = { 0: +sb[0] || 0, 1: +sb[1] || 0 };
+    s.stats.siteBest[s.site] = Math.max(s.stats.siteBest[s.site] || 0, s.shafts.length);
     applySite(s);
     s.v = SAVE_VERSION;
     return s;
@@ -554,6 +560,8 @@
     s.cash -= shaftUnlockCost(s.shafts.length);
     s.shafts.push({ level: 1, stash: 0, foreman: false, work: 0 });
     s.stats.bestShafts = Math.max(s.stats.bestShafts, s.shafts.length);
+    const sb = s.stats.siteBest || (s.stats.siteBest = {});
+    sb[s.site] = Math.max(sb[s.site] || 0, s.shafts.length);
     return true;
   }
   function upgradeCost(s, what, i) {
@@ -717,7 +725,7 @@
     shaftUnlockCost, shaftRate, shaftUpCost, shaftForemanCost, shaftWorkers,
     liftRate, liftUpCost, whRate, whUpCost,
     newState, newRun, migrate, shopMult, deedMult, offlineCapHours,
-    SITES, SITE_UNLOCK, siteOf, siteOpen, applySite,
+    SITES, SITE_UNLOCK, siteOf, siteOpen, siteBest, applySite,
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,

@@ -127,3 +127,4 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 
 /* phones: toasts sit below the Limit chip instead of over the top bar */
 @media (max-width: 420px) { #toasts { top: calc(98px + env(safe-area-inset-top)); } }
+.item button.owned { background: #3a4a3a; color: #cfe8c8; }

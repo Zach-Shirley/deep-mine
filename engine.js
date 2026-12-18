@@ -43,13 +43,15 @@
   // --- Balance knobs (the simulator tunes these) ---
   const BAL = {
     V: 6,          // ore value growth per shaft
-    UC: 2.18,      // extra unlock-cost growth per shaft (cost grows V*UC per shaft); 2.1 until layer 8, raised once the sim opened shafts eagerly
+    UC: 2.2,       // extra unlock-cost growth per shaft (cost grows V*UC per shaft); 2.1 until layer 8 (eager sim), 2.18 until layer 10 (museum wings)
     UP: 1.5,       // extra upgrade-cost growth per shaft
     SG: 1.14,      // shaft upgrade cost growth per level
     LG: 1.15,      // elevator/warehouse cost growth per level
     LR: 1.11,      // elevator/warehouse rate growth per level
     SHOPF: 1.5,    // shop price as a multiple of the gate shaft's unlock cost
     DEED_LOG0: 7, DEED_K: 5,
+    WING: 1.05,    // museum: ore sales multiplier per open wing (kept through selling)
+    WINGC: 4,      // museum wing price as a multiple of the unlock cost of the shaft 2 below that biome
   };
 
   // --- Shafts ---
@@ -136,6 +138,18 @@
     s.relics[r.id] = (s.relics[r.id] || 0) + 1;
     s.stats.relicFinds = (s.stats.relicFinds || 0) + 1;
     return { relic: r, tier: s.relics[r.id] };
+  }
+  // --- Museum: each biome's wing opens once all 3 of its relics are found, for a cash price.
+  // Open wings are kept forever (like relics) and each adds ×WING_MULT to ore sales.
+  function wingCost(b) { return BAL.WINGC * shaftUnlockCost(Math.min(NSHAFTS - 1, b * 5 + 6)); }
+  function wingCount(s) { let n = 0; for (const k in s.wings) if (s.wings[k]) n++; return n; }
+  function wingMult(s) { return Math.pow(BAL.WING, wingCount(s)); }
+  function wingReady(s, b) { return !s.wings[b] && RELICS[b].every(r => (s.relics[r.id] || 0) >= 1); }
+  function openWing(s, b) {
+    if (!wingReady(s, b) || s.cash < wingCost(b)) return false;
+    s.cash -= wingCost(b);
+    s.wings[b] = 1;
+    return true;
   }
   // Called from step: returns finds this tick.
   function rollRelics(s, dt, rnd) {
@@ -297,6 +311,9 @@
     { id: 'contract1', name: 'Signed', desc: 'Complete a contract', test: s => (s.stats.contracts || 0) >= 1 },
     { id: 'contract25', name: 'Reliable Supplier', desc: 'Complete 25 contracts', test: s => (s.stats.contracts || 0) >= 25 },
     { id: 'contract100', name: 'Company of Record', desc: 'Complete 100 contracts', test: s => (s.stats.contracts || 0) >= 100 },
+    { id: 'wing1', name: 'Grand Opening', desc: 'Open a museum wing', test: s => wingCount(s) >= 1 },
+    { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
+    { id: 'wing7', name: 'The Whole Collection', desc: 'Open every museum wing', test: s => wingCount(s) >= BIOMES.length },
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every relic at tier 5', test: s => relicTiers(s) >= RELIC_LIST.length * RELIC_MAX },
   ];
 
@@ -329,6 +346,7 @@
       ach: {},
       stats: { taps: 0, offlineCollects: 0, playTime: 0, bestShafts: 0, relicFinds: 0, events: 0, contracts: 0, contractsFailed: 0 },
       relics: {},
+      wings: {}, // museum wings opened, by biome index (kept through selling)
       lastSeen: now || 0,
       settings: { muted: false },
     };
@@ -347,6 +365,7 @@
     const c = s.contract;
     if (c && (typeof c !== 'object' || !CONTRACT_KINDS[c.kind] || (c.kind === 'level' && !s.shafts[c.i]))) s.contract = null;
     if (typeof s.contractWait !== 'number' || !isFinite(s.contractWait)) s.contractWait = CONTRACT_FIRST;
+    if (!s.wings || typeof s.wings !== 'object') s.wings = {};
     s.v = SAVE_VERSION;
     return s;
   }
@@ -368,7 +387,7 @@
   function liftRateS(s) { return liftRate(s.lift.level) * shopMult(s, 'lift'); }
   function whRateS(s) { return whRate(s.wh.level) * shopMult(s, 'wh'); }
   function boostMult(s) { return s.boost && s.boost.t > 0 ? s.boost.mult : 1; }
-  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s) * boostMult(s); }
+  function sellMult(s) { return shopMult(s, 'sell') * deedMult(s) * relicMult(s) * wingMult(s) * boostMult(s); }
   function totalMineRate(s) { let t = 0; for (let i = 0; i < s.shafts.length; i++) t += shaftRateS(s, i); return t; }
 
   // Hand-dig value: grows with your mine so tapping stays relevant early.
@@ -582,7 +601,7 @@
     shaftRateS, liftRateS, whRateS, sellMult, totalMineRate, tapValue, potentialIncome, automatedIncome, bottleneck,
     tapDig, tapShaft, tapLift, tapWh, canOpenShaft, openShaft, upgradeCost, multiCost, maxAffordable, upgrade,
     foremanCost, hireForeman, buyShop, canPrestige, prestigeGain, startPurse, prestige, deedsFor, countForemen,
-    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
+    step, applyOffline, checkAch, RELICS, RELIC_LIST, RELIC_MAX, RELIC_BONUS, RELIC_MEAN, relicTiers, relicMult, grantRelic, wingCost, wingCount, wingMult, wingReady, openWing, relicMean, biomeTiers, boostMult, catchEvent, EVENTS, rollEventType, EVENT_FIRST, EVENT_GAP, fmt, fmtTime,
     CONTRACT_KINDS, CONTRACT_FIRST, CONTRACT_GAP, CONTRACT_OFFER, contractEligible, makeContract, contractProgress, acceptContract, skipContract, tickContract,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

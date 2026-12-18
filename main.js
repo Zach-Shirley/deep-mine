@@ -96,6 +96,30 @@
     // chunky cracks
     g.fillStyle = b.dark;
     for (let k = 0; k < 4; k++) { const x = Math.floor(hash(k, bi) * 12) * U, y = Math.floor(hash(bi, k + 9) * 12) * U; g.fillRect(x, y, U * 2, 4); }
+    // each biome's rock has its own grain
+    const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    if (bi === 0) for (let k = 0; k < 10; k++) R(Math.floor(hash(k, 31) * 92), Math.floor(hash(31, k) * 92), 4, 4, k % 3 ? '#8a6a4a' : '#4a3018'); // pebbles
+    if (bi === 1) { // granite: strata bands and pale flecks
+      for (let y = 10; y < 96; y += 32) R(0, y, 96, 3, b.dark);
+      for (let k = 0; k < 26; k++) R(Math.floor(hash(k, 77) * 94), Math.floor(hash(77, k) * 94), 2, 2, k % 2 ? '#c9ced4' : '#e9ecef');
+    }
+    if (bi === 2) for (let k = 0; k < 6; k++) { // crystal: slanted shards
+      const x = Math.floor(hash(k, 5) * 84), y = Math.floor(hash(5, k) * 80);
+      for (let j = 0; j < 4; j++) R(x + j * 2, y + 12 - j * 4, 4, 6, j === 3 ? '#efe2ff' : b.accent);
+    }
+    if (bi === 3) for (let k = 0; k < 5; k++) { // magma: glowing vein lines
+      let x = Math.floor(hash(k, 13) * 90), y = Math.floor(hash(13, k) * 90);
+      for (let j = 0; j < 8; j++) { R(x, y, 4, 4, j % 3 ? '#ff7a2a' : '#ffc24a'); x = (x + 4) % 96; y = (y + (hash(j, k) < 0.5 ? 4 : -4) + 96) % 96; }
+    }
+    if (bi === 4) { // ruins: masonry
+      R(0, 0, 96, 96, b.rock);
+      for (let y = 0; y < 96; y += 16) { R(0, y, 96, 2, b.dark); for (let x = (y / 16) % 2 ? 12 : 0; x < 96; x += 24) R(x, y, 2, 16, b.dark); }
+      for (let k = 0; k < 3; k++) { const x = 4 + Math.floor(hash(k, 41) * 3) * 24 + (k % 2) * 12, y = 4 + k * 32; R(x, y, 10, 2, b.accent); R(x + 4, y + 2, 2, 6, b.accent); R(x, y + 8, 10, 2, b.accent); }
+    }
+    if (bi === 5) { // core: circuit-like cyan veins
+      for (let k = 0; k < 4; k++) { const y = 8 + k * 24, x = Math.floor(hash(k, 9) * 40); R(x, y, 40, 2, '#2a8a8a'); R(x + 38, y, 2, 14, '#2a8a8a'); R(x + 36, y + 12, 6, 6, b.accent); }
+    }
+    if (bi === 6) for (let k = 0; k < 18; k++) R(Math.floor(hash(k, 61) * 94), Math.floor(hash(61, k) * 94), 2, 2, k % 4 ? '#b8a8e8' : '#fff3b0'); // star specks
     return ctx.createPattern(c, 'repeat');
   }
 
@@ -155,7 +179,10 @@
     Wh.up.onclick = () => buyUp('wh'); Wh.fm.onclick = () => buyFm('wh');
     const liftHint = el('div', 'hint hidden', sr); liftHint.style.left = '30px'; liftHint.style.top = '120px'; liftHint.textContent = 'Tap the elevator!';
     const whHint = el('div', 'hint hidden', sr); whHint.style.right = '20px'; whHint.style.top = '96px'; whHint.textContent = 'Tap the warehouse!';
-    surfEls = { L, Wh, liftHint, whHint };
+    const musTap = el('button', 'tapzone hidden', sr); musTap.setAttribute('aria-label', 'Open the museum');
+    Object.assign(musTap.style, { left: (museumX() - 44) + 'px', top: (GROUND - 74) + 'px', width: '88px', height: '74px' });
+    musTap.onclick = () => showAch(true);
+    surfEls = { L, Wh, liftHint, whHint, musTap };
 
     // Shafts
     for (let i = 0; i < n; i++) {
@@ -311,7 +338,10 @@
     $('bSell').classList.toggle('lit', DM.canPrestige(s));
     $('shopDot').classList.toggle('on', DM.SHOP.some(u => !s.shop[u.id] && s.shafts.length >= u.at && s.cash >= DM.shopCost(u)));
 
+    const wingDue = wingAffordable();
+    $('achDot').classList.toggle('on', wingDue >= 0);
     if (!surfEls) return;
+    surfEls.musTap.classList.toggle('hidden', !museumBuilt());
     const bn = s.shafts.length ? DM.bottleneck(s) : '';
     const { L, Wh } = surfEls;
     L.lab.innerHTML = 'Elevator <small' + (bn === 'lift' ? ' class="warn"' : '') + '>' + DM.fmt(DM.liftRateS(s)) + '/s</small>';
@@ -406,6 +436,7 @@
     rect(wx + 10, wy + 36, 22, 14, '#ffe1a0'); rect(wx + 96, wy + 36, 22, 14, '#ffe1a0');
     // money sign
     rect(wx + 40, wy - 22, 48, 20, '#2b1a0e'); ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.fillText('◆ORE◆', wx + 64, wy - 7);
+    if (museumBuilt()) drawMuseum(museumX(), hy);
     // transporter walking between pile and warehouse
     drawEvent(-sy, true);
     const workers = Math.min(4, 1 + Math.floor(s.wh.level / 25));
@@ -419,6 +450,36 @@
     if (s.wh.foreman) drawForeman(wx + 100, hy);
     if (s.lift.foreman) drawForeman(hx + LIFT_W + 10, hy, true);
   }
+
+  // Museum: appears once the first relic is found; one column per biome wing, lit in that biome's colour once open.
+  function museumBuilt() { return Object.keys(s.relics).length > 0; }
+  function museumX() { return Math.round((TUN_X + 60 + W - 140) / 2); }
+  function drawMuseum(cx, floor) {
+    const w = 80, x = cx - w / 2, top = floor - 58;
+    rect(x - 6, floor - 6, w + 12, 6, '#8d8a80');                    // steps
+    rect(x - 2, floor - 10, w + 4, 4, '#a9a598');
+    rect(x, top + 16, w, floor - 10 - top - 16, '#c9c2ad');           // hall
+    rect(x - 4, top + 10, w + 8, 8, '#e2dcc6');                       // entablature
+    for (let k = 0; k < 10; k++) rect(x + 2 + k * 8, top + 4 + Math.abs(k - 4.5) * 1.4, 8, 8, '#e2dcc6'); // pediment steps
+    rect(cx - 5, top + 4, 10, 6, '#b39a5a');
+    const due = wingAffordable() >= 0;
+    for (let b = 0; b < DM.BIOMES.length; b++) {
+      const colX = x + 5 + b * 11, open = !!s.wings[b], ready = DM.wingReady(s, b);
+      rect(colX, top + 18, 5, floor - 10 - top - 18, open ? DM.BIOMES[b].accent : '#9b9480');
+      if (open) { ctx.globalAlpha = 0.25 + 0.12 * Math.sin(at * 2 + b); rect(colX - 3, top + 18, 11, floor - 10 - top - 18, DM.BIOMES[b].accent); ctx.globalAlpha = 1; }
+      else if (ready && due) { ctx.globalAlpha = 0.4 + 0.4 * Math.sin(at * 6); rect(colX - 1, top + 18, 7, 4, '#ffd23f'); ctx.globalAlpha = 1; }
+    }
+    rect(cx - 7, floor - 30, 14, 20, '#4a3a22');                     // door
+    // little visitors when any wing is open
+    const nOpen = DM.wingCount(s);
+    for (let k = 0; k < Math.min(3, nOpen); k++) {
+      const t = ((at * 0.12 + k / 3) % 1), vx = x - 30 + t * (w / 2 + 30);
+      if (t < 0.97) { rect(vx, floor - 14, 5, 8, ['#3f6fd8', '#e0115f', '#2fdc7a'][k]); rect(vx, floor - 19, 5, 5, '#f1c08a'); }
+    }
+    if (due) { ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('NEW WING!', cx, top - 4 + Math.sin(at * 4) * 2); }
+  }
+  // First biome whose wing can be opened now, or -1.
+  function wingAffordable() { for (let b = 0; b < DM.BIOMES.length; b++) if (DM.wingReady(s, b) && s.cash >= DM.wingCost(b)) return b; return -1; }
 
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1, 7), 16);
@@ -461,6 +522,8 @@
     if (carrying) { rect(x - 6 - 8 * facing, y - 22, 9, 10, '#a8845a'); rect(x - 4 - 8 * facing, y - 25, 5, 4, c); }
   }
 
+  // Per-biome lamp light: warm oil, cold electric, violet glow, ember red, gold torch, cyan, starlight.
+  const LAMP = ['#ffd27a', '#dff2ff', '#c79bff', '#ff6a2a', '#ffcf5a', '#5ff2e0', '#e8dcff'];
   function drawShaftRow(i, sy) {
     const b = DM.biomeOf(i), B = DM.BIOMES[b];
     const sh = s.shafts[i];
@@ -471,21 +534,52 @@
     rect(x0, fy, x1 - x0, 6, shade(B.dark, -10));
     // back-wall texture
     for (let x = x0; x < x1; x += 16) rect(x + ((i * 7 + x) % 5), ty + 8 + ((x * 3) % 20), 6, 4, shade(B.dark, 18));
-    // supports / pillars
+    // supports / pillars, one style per biome
+    const lc = LAMP[b];
     for (let x = x0 + 50; x < x1 - 30; x += 74) {
       if (b === 6) { rect(x, ty, 6, fy - ty, '#cfc4ff'); rect(x - 3, ty, 12, 4, '#efe8ff'); ctx.globalAlpha = 0.25; rect(x - 4, ty, 14, fy - ty, '#c77dff'); ctx.globalAlpha = 1; }
-      else if (b === 4) { rect(x, ty, 12, fy - ty, '#a89a6a'); rect(x - 3, ty, 18, 6, '#c8b880'); rect(x + 3, ty + 20, 6, 6, '#5ff2e033'); }
-      else if (b >= 3) { rect(x, ty, 8, fy - ty, '#3a3a40'); rect(x - 2, ty, 12, 5, '#55555c'); }
+      else if (b === 5) { rect(x, ty, 8, fy - ty, '#26323e'); rect(x - 2, ty, 12, 5, '#3a4a5a'); for (let yy = ty + 12; yy < fy - 6; yy += 14) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(at * 4 - yy * 0.2 + i); rect(x + 2, yy, 4, 4, '#5ff2e0'); } ctx.globalAlpha = 1; }
+      else if (b === 4) { rect(x, ty, 12, fy - ty, '#a89a6a'); rect(x - 3, ty, 18, 6, '#c8b880'); rect(x - 3, fy - 6, 18, 6, '#c8b880'); rect(x + 4, ty + 22, 4, 4, '#e8c45a'); }
+      else if (b === 3) { rect(x, ty, 8, fy - ty, '#2a2a30'); rect(x - 2, ty, 12, 5, '#45454c'); rect(x, fy - 14, 8, 14, '#5a2a1a'); ctx.globalAlpha = 0.5 + 0.3 * Math.sin(at * 3 + x); rect(x, fy - 6, 8, 4, '#ff7a2a'); ctx.globalAlpha = 1; }
+      else if (b === 2) { rect(x + 1, ty, 4, fy - ty, '#6a5a9a'); rect(x - 3, ty, 12, 4, '#8a78c8'); rect(x - 2, fy - 10, 10, 10, '#4a3b72'); rect(x, fy - 16, 6, 6, '#b98cff'); }
+      else if (b === 1) { rect(x, ty, 8, fy - ty, '#5a6a7a'); rect(x + 2, ty, 4, fy - ty, '#3e4a56'); rect(x - 4, ty, 16, 5, '#6e7e8e'); rect(x - 4, fy - 4, 16, 4, '#6e7e8e'); }
       else { rect(x, ty, 6, fy - ty, '#7a4a22'); rect(x - 4, ty, 14 + 10, 5, '#5a3416'); }
-      // lamp
-      const fl = 0.85 + Math.sin(at * 7 + x) * 0.08;
-      ctx.globalAlpha = 0.18 * fl; rect(x - 20, ty + 4, 46, fy - ty - 4, '#ffd27a'); ctx.globalAlpha = 1;
-      rect(x + 1, ty + 6, 4, 5, '#ffe7a0');
+      // lamp (ruins get a wall torch with a flickering flame)
+      const fl = 0.85 + Math.sin(at * 7 + x) * 0.08 + (b === 4 || b === 3 ? Math.sin(at * 17 + x) * 0.06 : 0);
+      ctx.globalAlpha = 0.18 * fl; rect(x - 20, ty + 4, 46, fy - ty - 4, lc); ctx.globalAlpha = 1;
+      if (b === 4) { rect(x + 14, ty + 18, 4, 10, '#5a3416'); rect(x + 13, ty + 12 - fl * 2, 6, 6, '#ff9a2a'); rect(x + 14, ty + 10 - fl * 3, 4, 4, '#ffe08a'); }
+      else rect(x + 1, ty + 6, 4, 5, shade(lc, 20));
     }
     // biome decor
-    if (b === 0 && i < 2) for (let x = x0 + 20; x < x1; x += 40) rect(x, ty, 2, 8 + (x % 9), '#4a3018');
-    if (b === 2) for (let x = x0 + 30; x < x1 - 20; x += 46) { const c = DM.ORES[10 + (x % 5)][1]; ctx.globalAlpha = 0.85 + Math.sin(at * 2 + x) * 0.15; rect(x, ty, 6, 10, c); rect(x + 6, ty, 4, 6, c); rect(x - 4, ty, 4, 5, c); ctx.globalAlpha = 1; }
-    if (b === 3) { for (let x = x0 + 10; x < x1; x += 60) { const g = 0.6 + Math.sin(at * 3 + x) * 0.4; ctx.globalAlpha = g; rect(x, sy + ROW - 8, 30, 4, '#ff7a2a'); rect(x + 8, sy + 4, 4, 14, '#ff5a1a'); ctx.globalAlpha = 1; } }
+    if (b === 0) {
+      // roots hang from the ceiling, thinning out as you go down; the odd worm in the floor
+      for (let x = x0 + 20; x < x1; x += 40 + i * 8) { rect(x, ty, 2, 8 + (x % 9) - i, '#4a3018'); rect(x + 2, ty + 6 + (x % 5), 4, 2, '#4a3018'); }
+      const wx = x0 + 120 + ((i * 53) % 160) + Math.sin(at * 1.5 + i) * 8; if (wx < x1 - 30) { rect(wx, fy + 1, 10, 3, '#d98a8a'); rect(wx + 10, fy, 3, 3, '#c07070'); }
+    }
+    if (b === 1) {
+      // granite: stalactites and slow water drips into puddles
+      for (let x = x0 + 34; x < x1 - 20; x += 58) { const h = 6 + ((x * 7 + i * 13) % 10); rect(x, ty, 8, h - 4, '#5a5f66'); rect(x + 2, ty + h - 4, 4, 4, '#6c727a'); }
+      for (let k = 0; k < 2; k++) {
+        const dx = x0 + 34 + 2 + ((k * 3 + i) % 5) * 58; if (dx > x1 - 30) continue;
+        const per = 2.2 + k * 0.7, p = ((at + k * 1.1 + i * 0.37) % per) / per, h = 6 + ((dx - 2) * 7 + i * 13) % 10;
+        if (p < 0.75) rect(dx, ty + h + p / 0.75 * (fy - ty - h - 4), 3, 4, '#9fd4ff');
+        rect(dx - 8, fy - 1, 18, 2, '#6fa4c8aa');
+        if (p >= 0.75) { const r = (p - 0.75) * 40; rect(dx - 2 - r, fy - 3, 3, 2, '#9fd4ff'); rect(dx + 2 + r, fy - 3, 3, 2, '#9fd4ff'); }
+      }
+    }
+    if (b === 2) {
+      // crystal caves: violet wash, ceiling and floor clusters, floating glow motes
+      ctx.globalAlpha = 0.12; rect(x0, ty, x1 - x0, fy - ty, '#b98cff'); ctx.globalAlpha = 1;
+      for (let x = x0 + 30; x < x1 - 20; x += 46) { const c = DM.ORES[10 + (x % 5)][1]; ctx.globalAlpha = 0.85 + Math.sin(at * 2 + x) * 0.15; rect(x, ty, 6, 10, c); rect(x + 6, ty, 4, 6, c); rect(x - 4, ty, 4, 5, c); ctx.globalAlpha = 1; }
+      for (let x = x0 + 70; x < x1 - 40; x += 92) { const c = DM.ORES[11 + ((x + i) % 4)][1]; rect(x, fy - 12, 5, 12, c); rect(x + 5, fy - 8, 4, 8, shade(c, 30)); rect(x - 4, fy - 6, 4, 6, shade(c, -20)); }
+      for (let k = 0; k < 5; k++) { const mx = x0 + 20 + hash(k, i) * (x1 - x0 - 40) + Math.sin(at * 0.7 + k) * 10, my = ty + 14 + hash(i, k) * (fy - ty - 30) + Math.cos(at * 0.9 + k * 2) * 6; ctx.globalAlpha = 0.4 + 0.4 * Math.sin(at * 2 + k); rect(mx, my, 3, 3, '#efe2ff'); ctx.globalAlpha = 1; }
+    }
+    if (b === 3) {
+      // magma: red heat, lava seams top and bottom, rising embers
+      ctx.globalAlpha = 0.14 + 0.04 * Math.sin(at * 1.3 + i); rect(x0, ty, x1 - x0, fy - ty, '#ff3a1a'); ctx.globalAlpha = 1;
+      for (let x = x0 + 10; x < x1; x += 60) { const g = 0.6 + Math.sin(at * 3 + x) * 0.4; ctx.globalAlpha = g; rect(x, sy + ROW - 8, 30, 4, '#ff7a2a'); rect(x + 8, sy + 4, 4, 14, '#ff5a1a'); ctx.globalAlpha = 1; }
+      for (let k = 0; k < 7; k++) { const per = 2.5 + hash(k, i) * 2, p = ((at + k * 0.9) % per) / per, ex = x0 + 20 + hash(i, k) * (x1 - x0 - 40) + Math.sin(at * 2 + k) * 6; ctx.globalAlpha = 1 - p; rect(ex, fy - 4 - p * (fy - ty - 8), 3, 3, p < 0.5 ? '#ffc24a' : '#ff6a2a'); ctx.globalAlpha = 1; }
+    }
     if (b === 6) {
       // Starfall Hollow: a night sky inside the rock, twinkling stars, drifting meteor shards
       for (let k = 0; k < 14; k++) {
@@ -498,8 +592,24 @@
       rect(mx, ty + 10 + (i % 3) * 6, 6, 2, '#fff3b0'); rect(mx - 10, ty + 10 + (i % 3) * 6, 10, 2, '#c77dff88');
       for (let k = 0; k < 3; k++) { const fx = x0 + 60 + k * 130 + Math.sin(at + k) * 6; if (fx < x1 - 40) rect(fx, sy + 6 + Math.cos(at * 0.8 + k) * 3, 12, 8, '#30244f'); }
     }
-    if (b === 5) for (let x = 0; x < W; x += 34) { ctx.globalAlpha = 0.4 + Math.sin(at * 2.5 + x * 0.1 + i) * 0.3; rect(x, sy + 4 + (x % 3) * 4, 18, 2, '#5ff2e0'); ctx.globalAlpha = 1; }
-    if (b === 4) for (let x = x0 + 30; x < x1 - 20; x += 74) { rect(x + 18, ty + 14, 8, 8, '#e8c45a55'); rect(x + 30, ty + 26, 6, 6, '#e8c45a44'); }
+    if (b === 5) {
+      // the core: cyan glow, floor grating, energy pulses racing along the walls
+      ctx.globalAlpha = 0.1 + 0.05 * Math.sin(at * 2 + i); rect(x0, ty, x1 - x0, fy - ty, '#5ff2e0'); ctx.globalAlpha = 1;
+      for (let x = 0; x < W; x += 34) { ctx.globalAlpha = 0.4 + Math.sin(at * 2.5 + x * 0.1 + i) * 0.3; rect(x, sy + 4 + (x % 3) * 4, 18, 2, '#5ff2e0'); ctx.globalAlpha = 1; }
+      for (let x = x0; x < x1; x += 12) rect(x, fy, 6, 3, '#2a8a8a');
+      const px1 = x0 + ((at * 160 + i * 71) % (x1 - x0)); rect(px1, ty + 2, 14, 2, '#dffffb'); rect(px1 - 14, ty + 2, 14, 2, '#5ff2e088');
+      for (let k = 0; k < 2; k++) { const ox = x0 + 100 + k * 170 + Math.sin(at * 1.2 + k + i) * 14; if (ox < x1 - 40) { const r = 3 + Math.sin(at * 3 + k) * 1.5; ctx.globalAlpha = 0.35; rect(ox - r * 2, ty + 24 - r * 2, r * 4 + 4, r * 4 + 4, '#5ff2e0'); ctx.globalAlpha = 1; rect(ox - r, ty + 24 - r, r * 2 + 4, r * 2 + 4, '#dffffb'); } }
+    }
+    if (b === 4) {
+      // ruins: carved glyph panels on the back wall, a gold sheen, a broken statue head now and then
+      ctx.globalAlpha = 0.08; rect(x0, ty, x1 - x0, fy - ty, '#e8c45a'); ctx.globalAlpha = 1;
+      for (let x = x0 + 22; x < x1 - 40; x += 74) {
+        rect(x, ty + 12, 22, 26, '#4a4128'); rect(x + 2, ty + 14, 18, 22, '#6e6343');
+        const gk = (x + i * 3) % 4;
+        rect(x + 5, ty + 17, 12, 2, '#e8c45a'); rect(x + 5 + gk * 3, ty + 19, 2, 8, '#e8c45a'); rect(x + 5, ty + 29 - (gk % 2) * 4, 12, 2, '#e8c45a');
+      }
+      if (i % 2) { const hx = x0 + 150 + (i * 37) % 80; if (hx < x1 - 50) { rect(hx, fy - 14, 16, 14, '#a89a6a'); rect(hx + 3, fy - 10, 3, 3, '#2b2617'); rect(hx + 10, fy - 10, 3, 3, '#2b2617'); rect(hx - 2, fy - 16, 20, 4, '#c8b880'); } }
+    }
     // rock face with ore chunks
     const oc = DM.ORES[i][1];
     for (let k = 0; k < 6; k++) {
@@ -817,16 +927,42 @@
     if (b.dataset.shop) { if (DM.buyShop(s, b.dataset.shop)) { sfx.buy(); afterBuy(); showShop(); } else sfx.no(); }
     if (b.id === 'doSell') doSell(b);
     if (b.id === 'okOff') closeModal();
+    if (b.dataset.wing != null) {
+      const wb = +b.dataset.wing;
+      if (DM.openWing(s, wb)) {
+        sfx.biome(); DM.checkAch(s).forEach(a => toast('🏆 <b>' + a.name + '</b> ' + a.desc));
+        toast('🏛 <b>' + DM.BIOMES[wb].name + ' Wing opened!</b> Ore sells ×' + DM.BAL.WING + ' forever.');
+        floatText(museumX(), GROUND - 70, '🏛 ×' + DM.BAL.WING, DM.BIOMES[wb].accent, true);
+        for (let k = 0; k < 24; k++) particles.push({ x: museumX(), y: GROUND - 40, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 300, life: 1, c: DM.BIOMES[wb].accent, sz: 4 });
+        afterBuy(); showAch(); save();
+      } else sfx.no();
+    }
   });
   $('bShop').onclick = showShop;
 
   function relicFound(g) {
     sfx.big();
     toast('💎 <b>Relic found: ' + g.relic.name + '</b>' + (g.tier > 1 ? ' (tier ' + g.tier + ')' : '') + ' · +5% ore sales forever');
+    if (g.tier === 1 && DM.wingReady(s, g.relic.biome)) setTimeout(() => toast('🏛 <b>Set complete!</b> The ' + DM.BIOMES[g.relic.biome].name + ' Wing can open at the museum (🏆).'), 1200);
+    else if (Object.keys(s.relics).length === 1 && g.tier === 1) setTimeout(() => toast('🏛 A <b>museum</b> went up next to the mine. Tap it to see your relics.'), 1200);
     const sh = s.shafts.findIndex((x, i) => x.foreman && DM.biomeOf(i) === g.relic.biome);
     if (sh >= 0) floatText(TUN_X + 90, rowY(sh) + TUN_FLOOR - 50, '💎 ' + g.relic.name, DM.BIOMES[g.relic.biome].accent, true);
     if (sh >= 0) for (let k = 0; k < 16; k++) particles.push({ x: TUN_X + 20, y: rowY(sh) + TUN_FLOOR - 30, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, life: 0.9, c: DM.BIOMES[g.relic.biome].accent, sz: 4 });
     afterBuy();
+  }
+  function museumHtml() {
+    let h = '<p class="p">🏛 <b>Museum</b>: when all three relics from a biome are found, open its wing. Each open wing: ore sells <b>×' + DM.BAL.WING + '</b>, kept forever. Now ×' + DM.wingMult(s).toFixed(2) + '.</p><div class="shop">';
+    for (let b = 0; b < DM.BIOMES.length; b++) {
+      const B = DM.BIOMES[b], seen = s.stats.bestShafts > b * 5;
+      const have = DM.RELICS[b].filter(r => s.relics[r.id]).length;
+      const name = seen ? B.name + ' Wing' : 'Unknown Wing';
+      let btn;
+      if (s.wings[b]) btn = '<button class="owned" disabled>Open ✓</button>';
+      else if (DM.wingReady(s, b)) btn = '<button data-wing="' + b + '"' + (s.cash >= DM.wingCost(b) ? '' : ' class="no"') + '>◆' + DM.fmt(DM.wingCost(b)) + '</button>';
+      else btn = '<button class="no" disabled>' + have + '/3 relics</button>';
+      h += '<div class="item"><div class="t"><b style="color:' + (s.wings[b] || DM.wingReady(s, b) ? B.accent : 'inherit') + '">' + name + '</b><span>' + (s.wings[b] ? 'On display. ×' + DM.BAL.WING + ' ore sales.' : DM.wingReady(s, b) ? 'All three relics found. Open the wing!' : 'Needs all three relics from ' + (seen ? B.name : 'deeper down') + '.') + '</span></div>' + btn + '</div>';
+    }
+    return h + '</div>';
   }
   function relicHtml() {
     const kinds = Object.keys(s.relics).length;
@@ -840,10 +976,10 @@
   function showAch() {
     modalKind = 'ach';
     const got = DM.ACH.filter(a => s.ach[a.id]).length;
-    let h = relicHtml() + '<h2 style="margin-top:14px">Achievements</h2><p class="p">' + got + ' of ' + DM.ACH.length + ' earned.</p><div class="ach">';
+    let h = (museumBuilt() ? museumHtml() : '') + relicHtml() + '<h2 style="margin-top:14px">Achievements</h2><p class="p">' + got + ' of ' + DM.ACH.length + ' earned.</p><div class="ach">';
     for (const a of DM.ACH) h += '<div class="' + (s.ach[a.id] ? 'got' : '') + '"><b>' + (s.ach[a.id] ? '🏆 ' : '') + a.name + '</b>' + a.desc + '</div>';
     h += '</div><p class="p" style="opacity:.7">Played ' + DM.fmtTime(s.stats.playTime) + ' · ' + s.stats.taps + ' hand digs · deepest shaft ' + s.stats.bestShafts + '</p>';
-    openModal('Collection', h);
+    openModal(museumBuilt() ? 'Museum & Collection' : 'Collection', h);
   }
   $('bAch').onclick = showAch;
 

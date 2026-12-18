@@ -12,6 +12,7 @@ const CATCH = +(process.env.CATCH || 0); // chance an engaged player catches eac
 const CONTRACTS = +(process.env.CT || 0); // 1 = take every contract offered while active
 if (process.env.CTPAY) for (const k in DM.CONTRACT_KINDS) DM.CONTRACT_KINDS[k].pay *= +process.env.CTPAY; // scale contract rewards for testing
 const EAGER = process.env.EAGER === undefined ? 1 : +process.env.EAGER; // default 1 = open the next shaft as soon as it's affordable, like a real player pressing the big button; EAGER=0 = the older cautious buyer
+const NOWING = +(process.env.NOWING || 0); // 1 = never open museum wings (to measure their effect)
 const QUIET = process.argv.includes('--quiet');
 
 function soft(s) {
@@ -56,6 +57,9 @@ function decide(s) {
     let hired = false;
     for (let i = 1; i < s.shafts.length; i++) if (!s.shafts[i].foreman && s.cash >= DM.foremanCost(s, 'shaft', i)) { DM.hireForeman(s, 'shaft', i); hired = true; bought++; break; }
     if (hired) continue;
+    let wing = false;
+    if (!NOWING) for (let b = 0; b < DM.BIOMES.length; b++) if (DM.wingReady(s, b) && s.cash >= DM.wingCost(b)) { DM.openWing(s, b); wing = true; bought++; break; }
+    if (wing) continue;
     if (EAGER && s.shafts.length < DM.NSHAFTS && s.cash >= DM.shaftUnlockCost(s.shafts.length)) { DM.openShaft(s); bought++; continue; }
     for (const u of DM.SHOP) if ((u.kind === 'offline' || u.kind === 'tap') && !s.shop[u.id] && s.shafts.length >= u.at && s.cash >= DM.shopCost(u) * 3) { DM.buyShop(s, u.id); bought++; }
     const base = soft(s) + 1e-300;
@@ -145,7 +149,7 @@ function run() {
   console.log('---');
   if (CATCH) console.log(`events: ${evStats.spawned} spawned, caught vein ${evStats.vein} / lantern ${evStats.lantern} / buyer ${evStats.buyer}`);
   if (CONTRACTS) console.log(`contracts: ${ctStats.offered} taken (level ${ctStats.level || 0}, stage ${ctStats.stage || 0}, earn ${ctStats.earn || 0}, dig ${ctStats.dig || 0}, open ${ctStats.open || 0}), done ${ctStats.done}, failed ${ctStats.failed}`);
-  console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}`);
+  console.log(`relics: ${Object.keys(s.relics).length}/${DM.RELIC_LIST.length} kinds, ${DM.relicTiers(s)}/${DM.RELIC_LIST.length * 5} tiers, ×${DM.relicMult(s).toFixed(2)}; museum wings ${DM.wingCount(s)}/${DM.BIOMES.length} ×${DM.wingMult(s).toFixed(2)}`);
   console.log(`end ${HOURS}h: deeds ${s.deeds}, prestiges ${s.prestiges}, shafts ${s.shafts.length}, best ${s.stats.bestShafts}, income/s ${DM.fmt(DM.potentialIncome(s))}, ach ${Object.keys(s.ach).length}/${DM.ACH.length}, lift ${s.lift.level} wh ${s.wh.level} shaftLv [${s.shafts.map(x => x.level).join(',')}]`);
   return { s, events };
 }

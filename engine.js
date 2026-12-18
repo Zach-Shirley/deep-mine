@@ -362,10 +362,10 @@
     { id: 'wing1', name: 'Grand Opening', desc: 'Open a museum wing', test: s => wingCount(s) >= 1 },
     { id: 'wing4', name: 'Guided Tours', desc: 'Open 4 museum wings', test: s => wingCount(s) >= 4 },
     { id: 'wing7', name: 'The Whole Collection', desc: 'Open all 7 Home Valley wings', test: s => wingCount(s, 0) >= 7 },
-    { id: 'frelic', name: 'Snowed In', desc: 'Own all 21 Frostpeak relics', test: s => FROST_RELIC_LIST.every(r => s.relics[r.id]) },
-    { id: 'icehall', name: 'Ice Hall', desc: 'Open all 7 Frostpeak wings', test: s => wingCount(s, 1) >= 7 },
-    { id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
-    { id: 'frost30', name: 'Deep Freeze', desc: 'Sell a mine at Frostpeak', test: s => (s.stats.frostSales || 0) >= 1 }, // id kept from layer 11 (was: 30 shafts at Frostpeak)
+    { site: 1, id: 'frelic', name: 'Snowed In', desc: 'Own all 21 Frostpeak relics', test: s => FROST_RELIC_LIST.every(r => s.relics[r.id]) },
+    { site: 1, id: 'icehall', name: 'Ice Hall', desc: 'Open all 7 Frostpeak wings', test: s => wingCount(s, 1) >= 7 },
+    { site: 1, id: 'site2', name: 'Cold Start', desc: 'Open a shaft at Frostpeak', test: s => s.site === 1 && s.shafts.length >= 1 },
+    { site: 1, id: 'frost30', name: 'Deep Freeze', desc: 'Sell a mine at Frostpeak', test: s => (s.stats.frostSales || 0) >= 1 }, // id kept from layer 11 (was: 30 shafts at Frostpeak)
     { id: 'relicall', name: 'Collector Supreme', desc: 'Every Home Valley relic at tier 5', test: s => RELIC_LIST.every(r => (s.relics[r.id] || 0) >= RELIC_MAX) },
   ];
 

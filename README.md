@@ -7,8 +7,8 @@ An idle mining game in the browser. Tap the rock to dig, open shafts that go eve
 - 21 relics per site (3 per biome, 5 tiers each; Frostpeak has its own 21) found by automated shafts; they survive selling the mine
 - A second mine site, Frostpeak: opens once you reach the Magma Depths and is chosen when you sell. 35 new ores in seven icy biomes (Snowcap, Blue Ice, Frozen Lake, Geyser Vents, Mammoth Tombs, Glacier Heart, Aurora Deep); shafts dig ×1.2 but the elevator and warehouse move ×0.6
 - A museum on the surface: find all three relics of a biome to open its wing (×1.05 ore sales each, kept forever); Frostpeak's relics fill a separate Ice Hall
-- 45 achievements (depth ones use the current site's names), level milestones, prestige ("Sell the Mine")
-- Plays in portrait and landscape on phones (short screens get one toast at a time and a close button that stays in view)
+- 45 achievements (depth ones use the current site's names; Frostpeak's four stay hidden until it opens), level milestones, prestige ("Sell the Mine")
+- Plays in portrait and landscape on phones: on short landscape screens the mine is drawn at about 70% so three shaft rows fit, with one toast at a time and a close button that stays in view
 - Mine events during play: Ore Vein (cash burst), Lucky Lantern (a relic), Big Buyer (ore sells ×3 for 30 s)
 - Contracts during play: timed rush orders (raise a shaft, the elevator or the warehouse, earn a sum, dig by hand) that pay a bonus
 - Tap the "Limit" chip to see which stage is the bottleneck and jump to it

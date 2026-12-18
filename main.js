@@ -21,6 +21,10 @@
   let at = 0; // animation clock
   const MAXW = 640;
   let W = innerWidth, H = innerHeight, dpr = 1, OX = 0, FW = innerWidth;
+  // Z: world zoom. Short landscape screens (phones on their side) draw the mine smaller so 3+ shaft rows fit; bar and modals stay full size.
+  let Z = 1;
+  const SY = () => view.scrollTop / Z; // world-space scroll position
+  const toTop = y => view.scrollTo({ top: Math.max(0, y) * Z, behavior: 'smooth' });
   const perf = [];
   const particles = [];
   const floaters = []; // world-space rising text: {x, y, text, c, life, max, big}
@@ -134,11 +138,16 @@
   }
 
   function resize() {
-    FW = innerWidth; W = Math.min(FW, MAXW); OX = Math.floor((FW - W) / 2); H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+    const oldZ = Z, keep = view.scrollTop / oldZ;
+    Z = innerHeight <= 500 && innerWidth > innerHeight ? Math.max(0.6, Math.min(1, (innerHeight - 57) / 450)) : 1;
+    rowsEl.style.zoom = Z === 1 ? '' : String(Z);
+    document.body.classList.toggle('zoomed', Z < 1);
+    FW = innerWidth / Z; W = Math.min(FW, MAXW); OX = Math.floor((FW - W) / 2); H = innerHeight / Z; dpr = Math.min(2, devicePixelRatio || 1);
     rowsEl.style.width = W + 'px'; rowsEl.style.marginLeft = OX + 'px';
-    cv.width = Math.round(FW * dpr); cv.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
+    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    ctx.setTransform(dpr * Z, 0, 0, dpr * Z, 0, 0); ctx.imageSmoothingEnabled = false;
     buildRows(true);
+    if (oldZ !== Z) view.scrollTop = keep * Z;
   }
 
   // ---------- Geometry helpers ----------
@@ -288,7 +297,7 @@
     const v = DM.tapDig(s);
     sfx.dig();
     const r = rowsEl.getBoundingClientRect();
-    const wx = e.clientX - r.left, wy = e.clientY - r.top;
+    const wx = (e.clientX - r.left) / Z, wy = (e.clientY - r.top) / Z;
     const b = DM.BIOMES[DM.biomeOf(Math.min(DM.NSHAFTS - 1, s.shafts.length))];
     for (let k = 0; k < 7; k++) particles.push({ x: wx, y: wy, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 220 - 40, life: 0.6 + Math.random() * 0.3, c: Math.random() < 0.5 ? b.rock2 : b.accent, sz: 4 + Math.floor(Math.random() * 2) * 2 });
     pop(e, '+' + DM.fmt(v));
@@ -307,7 +316,7 @@
   const toastQ = [];
   function toast(html) { toastQ.push(html); pumpToasts(); }
   function pumpToasts() {
-    const box = $('toasts'), max = W <= 420 || H <= 500 ? 1 : 3;
+    const box = $('toasts'), max = W <= 420 || innerHeight <= 500 ? 1 : 3;
     while (box.children.length < max && toastQ.length) {
       let html;
       if (toastQ.length > 2) {
@@ -501,10 +510,11 @@
       const t = ((at * 0.12 + k / 3) % 1), vx = x - 30 + t * (w / 2 + 30);
       if (t < 0.97) { rect(vx, floor - 14, 5, 8, ['#3f6fd8', '#e0115f', '#2fdc7a'][k]); rect(vx, floor - 19, 5, 5, '#f1c08a'); }
     }
-    if (due) { ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('NEW WING!', cx, top - 4 + Math.sin(at * 4) * 2); }
+    if (due) { ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText(dueSite === s.site ? 'NEW WING!' : dueSite === 1 ? 'ICE HALL WING!' : 'HOME WING!', cx, top - 4 + Math.sin(at * 4) * 2); }
   }
   // First biome whose wing can be opened now, or -1.
-  function wingAffordable() { for (const site of [0, 1]) for (let b = 0; b < 7; b++) if (DM.wingReady(s, b, site) && s.cash >= DM.wingCost(b)) return b; return -1; }
+  let dueSite = 0; // site of the wing wingAffordable() found
+  function wingAffordable() { for (const site of [s.site, 1 - s.site]) for (let b = 0; b < 7; b++) if (DM.wingReady(s, b, site) && s.cash >= DM.wingCost(b)) { dueSite = site; return b; } return -1; }
 
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1, 7), 16);
@@ -552,7 +562,7 @@
   function drawShaftRow(i, sy) {
     const b = DM.biomeOf(i), B = DM.BIOMES[b];
     const sh = s.shafts[i];
-    ctx.save(); ctx.translate(0, -view.scrollTop); ctx.fillStyle = tiles[b]; ctx.fillRect(0, rowY(i), W, ROW); ctx.restore();
+    ctx.save(); ctx.translate(0, -SY()); ctx.fillStyle = tiles[b]; ctx.fillRect(0, rowY(i), W, ROW); ctx.restore();
     const ty = sy + TUN_TOP, fy = sy + TUN_FLOOR, x0 = TUN_X, x1 = faceX();
     // tunnel cavity
     rect(x0, ty, x1 - x0, fy - ty, shade(B.dark, 8));
@@ -661,7 +671,7 @@
       const per = 4, t = ((at / per + off + i * 0.13) % 1);
       const fx = faceStop - k * 8;
       if (t < 0.3) drawMiner(homeX + (fx - homeX) * (t / 0.3), fy, 'walk', 0, false, oc, 1);
-      else if (t < 0.6) { const sw = Math.abs(Math.sin((t - 0.3) / 0.3 * Math.PI * 3)); drawMiner(fx, fy, 'mine', sw, false, oc, 1); if (sw > 0.97 && Math.random() < 0.3) spark(fx + 10, fy - 18 + view.scrollTop - sy + rowY(i), oc); }
+      else if (t < 0.6) { const sw = Math.abs(Math.sin((t - 0.3) / 0.3 * Math.PI * 3)); drawMiner(fx, fy, 'mine', sw, false, oc, 1); if (sw > 0.97 && Math.random() < 0.3) spark(fx + 10, fy - 18 + SY() - sy + rowY(i), oc); }
       else if (t < 0.95) drawMiner(fx - (fx - homeX) * ((t - 0.6) / 0.35), fy, 'walk', 0, true, oc, -1);
       else drawMiner(homeX, fy, 'idle', 0, false, oc, -1);
     }
@@ -719,7 +729,7 @@
   }
   function drawCabin(sy) {
     const x = LIFT_X + 6, w = LIFT_W - 12;
-    rect(LIFT_X + LIFT_W / 2 - 1, -view.scrollTop + GROUND - 124, 2, sy - (-view.scrollTop + GROUND - 124) - 40, '#bbb');
+    rect(LIFT_X + LIFT_W / 2 - 1, -SY() + GROUND - 124, 2, sy - (-SY() + GROUND - 124) - 40, '#bbb');
     rect(x, sy - 40, w, 40, '#9a6a3a'); rect(x, sy - 40, w, 4, '#5a3416'); rect(x, sy - 4, w, 4, '#5a3416');
     rect(x + 4, sy - 34, w - 8, 28, '#2a1a10');
     const full = s.shafts.reduce((a, b) => a + b.stash, 0) > 1;
@@ -729,7 +739,7 @@
   function drawDigRow(sy) {
     const n = s.shafts.length;
     const b = DM.biomeOf(Math.min(DM.NSHAFTS - 1, n));
-    ctx.save(); ctx.translate(0, -view.scrollTop); ctx.fillStyle = tiles[b]; ctx.fillRect(0, digY(), W, DIG + 160); ctx.restore();
+    ctx.save(); ctx.translate(0, -SY()); ctx.fillStyle = tiles[b]; ctx.fillRect(0, digY(), W, DIG + 160); ctx.restore();
     rect(0, sy + DIG, W, 160, '#0a0705');
     for (let x = 0; x < W; x += 24) rect(x, sy + DIG, 12, 8, '#1a120c');
     if (n >= DM.NSHAFTS) return;
@@ -747,8 +757,8 @@
   }
 
   function draw() {
-    const st = view.scrollTop;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const st = SY();
+    ctx.setTransform(dpr * Z, 0, 0, dpr * Z, 0, 0);
     ctx.clearRect(0, 0, FW, H);
     if (OX > 0) {
       // side margins: sky above ground, rock below, dimmed
@@ -807,13 +817,13 @@
   // ---------- Mine events ----------
   let ev = null, evEl = null, evWait = DM.EVENT_FIRST[0] + Math.random() * (DM.EVENT_FIRST[1] - DM.EVENT_FIRST[0]);
   function visibleShafts() {
-    const st = view.scrollTop, out = [];
+    const st = SY(), out = [];
     // a shaft counts as on screen when its tunnel is clear of the top bar and the bottom chip
     for (let i = 0; i < s.shafts.length; i++) { const y = rowY(i) - st; if (y + TUN_TOP > 64 && y + TUN_FLOOR < H - 70) out.push(i); }
     return out;
   }
   function nearestShaft() {
-    const mid = view.scrollTop + H / 2;
+    const mid = SY() + H / 2;
     let best = 0, bd = Infinity;
     for (let i = 0; i < s.shafts.length; i++) { const d = Math.abs(rowY(i) + ROW / 2 - mid); if (d < bd) { bd = d; best = i; } }
     return best;
@@ -823,7 +833,7 @@
     if (!n) return;
     const vis = visibleShafts();
     const pickShaft = () => (vis.length ? vis[Math.floor(Math.random() * vis.length)] : nearestShaft());
-    const surfaceOnScreen = view.scrollTop < GROUND - 60;
+    const surfaceOnScreen = SY() < GROUND - 60;
     let r = Math.random();
     // Looking at the surface with no shaft on screen: the buyer is the event you can see.
     if (surfaceOnScreen && !vis.length && s.wh.foreman) r = 0;
@@ -851,7 +861,7 @@
     evEl.onclick = e => { e.stopPropagation(); catchEv(e); };
     const b = el('button', 'evNav', document.body); b.id = 'evNav';
     b.textContent = '✨ ' + DM.EVENTS[ev.type].name + (ev.type === 'buyer' ? ' at the surface' : ' · shaft ' + (ev.shaft + 1));
-    b.onclick = () => { const q = evWorld(); view.scrollTo({ top: Math.max(0, q.y - H / 2), behavior: 'smooth' }); };
+    b.onclick = () => { const q = evWorld(); toTop(q.y - H / 2); };
   }
   function catchEv(e) {
     if (!ev) return;
@@ -916,7 +926,7 @@
       saleAcc += Math.max(0, s.runEarned - e0);
       saleT += dt;
       if (saleT >= 1.2) {
-        if (saleAcc > 0 && view.scrollTop < SURF) {
+        if (saleAcc > 0 && SY() < SURF) {
           const wx = W - 140;
           floatText(wx + 64 + (Math.random() - 0.5) * 30, GROUND - 46, '+◆' + DM.fmt(saleAcc), '#ffd76a', false);
           burst(wx + 64, GROUND - 30, 3, ['#ffd76a', '#ffb43a'], 160);
@@ -1004,7 +1014,7 @@
   }
   // Each site has its own relics and its own museum wings (Home Valley wings, Frostpeak's Ice Hall).
   const frostKnown = () => DM.siteOpen(s, 1) || s.site === 1 || DM.FROST_RELIC_LIST.some(r => s.relics[r.id]);
-  function siteSeen(site, b) { return site === 1 ? (s.site === 1 && s.shafts.length > b * 5) || DM.FROST_RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 1) : s.stats.bestShafts > b * 5; }
+  function siteSeen(site, b) { return site === 1 ? (s.site === 1 && s.shafts.length > b * 5) || DM.FROST_RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 1) : s.stats.bestShafts > b * 5 || DM.RELICS[b].some(r => s.relics[r.id]) || DM.wingOpen(s, b, 0); }
   function wingRows(site) {
     const SB = DM.SITES[site].biomes;
     let h = '';
@@ -1046,9 +1056,11 @@
   }
   function showAch() {
     modalKind = 'ach';
-    const got = DM.ACH.filter(a => s.ach[a.id]).length;
-    let h = (museumBuilt() ? museumHtml() : '') + relicHtml() + '<h2 style="margin-top:14px">Achievements</h2><p class="p">' + got + ' of ' + DM.ACH.length + ' earned.</p><div class="ach">';
-    for (const a of DM.ACH) h += '<div class="' + (s.ach[a.id] ? 'got' : '') + '"><b>' + (s.ach[a.id] ? '🏆 ' : '') + a.name + '</b>' + a.desc + '</div>';
+    // Site achievements stay hidden until that site opens (or one is already earned).
+    const list = DM.ACH.filter(a => !a.site || s.ach[a.id] || frostKnown()), hidden = DM.ACH.length - list.length;
+    const got = list.filter(a => s.ach[a.id]).length;
+    let h = (museumBuilt() ? museumHtml() : '') + relicHtml() + '<h2 style="margin-top:14px">Achievements</h2><p class="p">' + got + ' of ' + list.length + ' earned.' + (hidden ? ' <span style="opacity:.7">' + hidden + ' more appear later.</span>' : '') + '</p><div class="ach">';
+    for (const a of list) h += '<div class="' + (s.ach[a.id] ? 'got' : '') + '"><b>' + (s.ach[a.id] ? '🏆 ' : '') + a.name + '</b>' + a.desc + '</div>';
     h += '</div><p class="p" style="opacity:.7">Played ' + DM.fmtTime(s.stats.playTime) + ' · ' + s.stats.taps + ' hand digs · deepest shaft ' + s.stats.bestShafts + '</p>';
     openModal(museumBuilt() ? 'Museum & Collection' : 'Collection', h);
   }
@@ -1163,7 +1175,7 @@
       s.shafts.forEach((x, i) => { const c = DM.upgradeCost(s, 'shaft', i); if (c < bv) { bv = c; best = i; } });
       y = s.shafts.length ? rowY(best) - 120 : digY() - 120;
     } else if (b.dataset.go.startsWith('sh')) y = rowY(+b.dataset.go.slice(2)) - 120;
-    view.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    toTop(y);
   });
 
   $('bBuy').onclick = () => { buyMode = buyMode === 1 ? 10 : buyMode === 10 ? 'max' : 1; s.settings.buy = buyMode; refreshUI(true); };

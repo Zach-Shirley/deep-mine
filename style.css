@@ -142,3 +142,8 @@ button * { pointer-events: none; }
   .close { position: sticky; top: 0; float: right; margin: -2px -4px 0 8px; z-index: 2; box-shadow: 0 2px 6px #0008; }
   #toasts { top: calc(60px + env(safe-area-inset-top)); max-width: 420px; }
 }
+/* zoomed landscape rows: slightly taller buttons so they stay tappable at the smaller scale */
+.zoomed .ctrls { bottom: 2px; }
+.zoomed .up, .zoomed .fm { font-size: 13px; padding: 7px 8px; }
+.zoomed .up .l1 { font-size: 12px; }
+@media (max-height: 500px) { .card { padding-right: 50px; } .close { margin-right: -42px; } }

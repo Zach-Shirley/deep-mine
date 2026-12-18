@@ -262,7 +262,7 @@
         floatText(p.x + 20, p.y - 10, '★ Lv ' + after + ' · speed ×' + (Math.round(mult * 100) / 100), '#ffe066', true);
         sfx.ms();
       } else sfx.buy();
-      if (!s.settings.tipMs) { s.settings.tipMs = 1; toast('<b>★10</b> on a button marks a milestone: at that level the stage works <b>twice as fast</b> (elevator and warehouse ×1.5).'); }
+      if (!s.settings.tipMs) { s.settings.tipMs = 1; toast('<b>★10 ×2</b> on a button is the next milestone: at that level the stage works <b>twice as fast</b> (elevator and warehouse ×1.5). The thin bar under the price fills up toward it.'); }
       afterBuy();
     } else sfx.no();
   }
@@ -335,7 +335,9 @@
     const n = nFor(what, i);
     const cost = DM.multiCost(s, what, i, n);
     const nm = DM.nextMilestone(level);
-    const msTxt = nm && nm - level <= 15 ? ' <span class="ms">★' + nm + '</span>' : '';
+    const msx = what === 'shaft' ? '×2' : '×1.5';
+    const msTxt = nm && nm - level <= 15 ? ' <span class="ms">★' + nm + ' <small>' + msx + '</small></span>' : '';
+    btn.title = nm ? 'Milestone: at level ' + nm + ' this ' + (what === 'shaft' ? 'shaft digs twice as fast' : (what === 'lift' ? 'elevator' : 'warehouse') + ' works 1.5× as fast') + '. The bar shows progress to it.' : '';
     let bar = '';
     if (nm) { const prev = DM.MILESTONES.filter(m => m <= level).pop() || 1; bar = '<i class="msbar" style="width:' + Math.round(100 * (level - prev) / (nm - prev)) + '%"></i>'; }
     btn.innerHTML = '<span class="l1">Lv ' + level + ' → ' + (level + n) + msTxt + '</span>◆ ' + DM.fmt(cost) + bar;

@@ -285,6 +285,7 @@
       const i = s.shafts.length - 1;
       const b = DM.biomeOf(i);
       if (i > 0 && i % 5 === 0) { toast('<b>New biome: ' + DM.BIOMES[b].name + '!</b> ' + DM.ORES[i][0] + ' found.'); biomeBanner(b); setTimeout(sfx.biome, 150); }
+      if (i === 1 && !s.settings.tipJump) { s.settings.tipJump = 1; toast('<b>Each new shaft costs about ' + Math.round(DM.BAL.V * DM.BAL.UC) + '× the one before</b>, but its ore sells for ' + DM.BAL.V + '× more. Level up the shafts you have while you save for the next.'); }
       buildRows(true);
       // dust along the new tunnel
       const oc = DM.ORES[i][1], B = DM.BIOMES[b];
@@ -398,7 +399,10 @@
       const c = DM.shaftUnlockCost(n);
       const b = DM.BIOMES[DM.biomeOf(n)];
       digEls.title.innerHTML = (n === 0 ? 'Tap the rock to dig' : 'Dig deeper · shaft ' + (n + 1)) + '<small>' + DM.ORES[n][0] + ' · ' + b.name + ' · tap for ◆' + DM.fmt(DM.tapValue(s)) + '</small>';
-      digEls.open.innerHTML = 'Open shaft ' + (n + 1) + ' · ◆ ' + DM.fmt(c);
+      // early on, say why the price leaps: each shaft costs ~13× the last, its ore sells for 6×
+      // (shaft 1 has a token price, so the ratio only means something from shaft 3)
+      const early = n >= 1 && n < 10 && s.prestiges === 0, jump = n >= 2 ? Math.round(c / DM.shaftUnlockCost(n - 1)) : 0;
+      digEls.open.innerHTML = 'Open shaft ' + (n + 1) + ' · ◆ ' + DM.fmt(c) + (early ? '<small class="why">' + (jump > 1 ? jump + '× the last shaft · ' : '') + DM.ORES[n][0] + ' sells for ' + DM.BAL.V + '× more</small>' : '');
       digEls.open.className = 'open' + (c > s.cash ? ' no' : '');
       digEls.open.style.display = '';
     } else {

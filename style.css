@@ -58,6 +58,7 @@ button.nudge { animation: nudge .9s ease-in-out infinite alternate; }
 @keyframes nudge { from { box-shadow: 0 0 0 0 #ffe06600, 0 3px 0 #0006; } to { box-shadow: 0 0 0 4px #ffe066cc, 0 3px 0 #0006; } }
 @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
 
+.digRow .open .why { display: block; font-size: 10px; font-weight: 700; opacity: .85; margin-top: 2px; }
 .digRow .open { white-space: nowrap; position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; padding: 9px 16px; font-size: 15px; background: #c2702a; color: #fff; text-align: center; }
 .digRow .open.no { background: #4a3a30cc; }
 .digTitle { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); top: 8px; padding: 4px 10px; border-radius: 10px; background: #000a; text-align: center; font-weight: 800; font-size: 14px; text-shadow: 0 2px 0 #000; pointer-events: none; }
@@ -154,3 +155,5 @@ button * { pointer-events: none; }
 .ctr.exp { border-color: #7ac8ff; background: #14232e; color: #e0f3ff; }
 .ctr.exp.ready { animation: bob .8s ease-in-out infinite alternate; }
 .ctr.exp i { background: #7ac8ff; }
+/* wide screens: upgrade buttons stop at a readable width instead of stretching ~440px, foreman sits beside them */
+@media (min-width: 700px) { .ctrls .up { flex: 0 1 280px; } }
